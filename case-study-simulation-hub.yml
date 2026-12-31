@@ -1,0 +1,1237 @@
+title: CaSim
+outcome: >-
+  CaSim gives professors a common dashboard for leading classroom discussions through
+  case simulations. Administrators manage users and courses in one hub. Each case runs
+  as an independent application connected through shared APIs.
+
+document:
+  purpose: Business requirements, product requirements and a build plan for a separate implementation chat.
+  revision: "1.0"
+  status: approved
+  approved_on: "2026-12-31"
+  approval_scope: Final BRD, PRD and implementation plan for handoff to a separate build chat.
+  reading_guide:
+    scope: Read brd.decisions for the chosen product behaviour. The first release pairs the hub with Rapt Flight Systems.
+    requirements: Each product requirement in prd.in_scope lists the business needs it supports and a testable acceptance condition.
+    design: Sections prefixed with proposed describe recommended defaults. Examples illustrate behaviour and use fictional data.
+    build: Follow implementation_plan in dependency order. Use handoff for instructions to the next chat.
+    evidence: The case source is the PDF named in brd.first_case. The YAML contains the planning decisions and simulation design.
+  terminology:
+    hub: The CaSim application for administration, teaching, shared services and reporting.
+    spoke: One independently deployed application that supplies the experience and rules for one case.
+    course: A particular class offering with assigned professors, enrolled students and a selection of cases.
+    session: One run of a case release in a course, with its own participation, pacing and results.
+    respondent: The unit that makes one decision. This is the class in a demonstration, a student in individual mode or a team in team mode.
+
+brd:
+  title: Business requirements
+  business_problem: >-
+    A professor needs to guide the class through the same evidence while students explore different choices.
+    Rebuilding enrolment, session controls and reporting for every case would duplicate work and make comparisons harder.
+    CaSim provides those common functions and lets each developer design a distinct learning experience.
+  release_outcome: >-
+    An administrator can set up a course, its professor and the first deployed case. The professor can
+    conduct a complete Rapt exercise, discuss different decisions and review results later. A second
+    developer can add a compatible application without releasing a new hub build.
+  in_scope:
+    - id: BR-01
+      need: Administrators need one starting screen to add users and courses.
+      success: Starting with an empty hub, an administrator creates a user and a course from the first screen after sign-in.
+    - id: BR-02
+      need: Professors need to use multiple case simulations for classroom discussion.
+      success: A professor can select different registered cases for the same course and start a separate session for each.
+    - id: BR-03
+      need: Each case has its own application connected to the shared hub.
+      success: Launching two registered cases opens distinct experiences while using the same course and identities.
+    - id: BR-04
+      need: Professors can teach the same case in three participation modes without creating separate case applications.
+      success: A professor can run Rapt Flight Systems in each mode and discuss the reasoning behind the decisions.
+    - id: BR-05
+      need: Each case can use the teaching method best suited to its subject.
+      success: A professor can facilitate an open discussion in one case and explore different consequences and scores in another.
+    - id: BR-06
+      need: A developer or a separate AI chat can build a custom application for each case and register it with the hub.
+      success: A second application with different screens and decision rules can be added without modifying Rapt Flight Systems.
+    - id: BR-07
+      need: Professors need familiar controls across cases and access to the teaching actions unique to each simulation.
+      success: A professor can run two different cases from the same dashboard. Changing cases changes the case controls and leaves the common controls available.
+    - id: BR-08
+      need: Students should experience the pressures of a management decision in Rapt Flight Systems and discuss the consequences of their choices.
+      success: >-
+        Students can explain what they knew when they acted, how new evidence affected their decisions and
+        who might be helped or harmed. The professor can compare alternatives during a final discussion.
+    - id: BR-09
+      need: Administrators manage the platform while professors prepare and run their own courses.
+      success: >-
+        After an administrator assigns a professor to a course and registers a case, the professor can
+        enrol students, choose the case, organise teams and run a session without platform administration rights.
+    - id: BR-10
+      need: Professors can prepare a roster before class and admit students who arrive without an account.
+      success: Students on an uploaded list, students added individually and students joining by invitation appear on the same course roster without duplicate memberships.
+    - id: BR-11
+      need: Professors can keep established groups together across a course or regroup students for a particular exercise.
+      success: A professor can use the course teams for Rapt, form temporary teams for another case, then reuse the original teams without rebuilding them.
+    - id: BR-12
+      need: Professors can choose how a team reaches and submits a decision to suit the exercise.
+      success: The same case supports delegated decisions, majority voting, unanimous agreement and submission by any team member. Each completed decision produces one team outcome.
+    - id: BR-13
+      need: Professors can adapt the pace of a case to class time and the learning activity.
+      success: A professor can guide a whole class, advance completed rounds automatically, use timed rounds or let participants explore at their own pace and meet for discussion.
+    - id: BR-14
+      need: Professors can explain how decisions evolved and compare participation and outcomes during class and across past sessions.
+      success: A professor can trace the effect of new evidence in Rapt, display a comparison to the class and export a course report for later review.
+    - id: BR-15
+      need: Professors can decide whether students see names alongside results during discussion.
+      success: The same session supports a named comparison and a classroom view that conceals identities, while preserving the professor's private record.
+    - id: BR-16
+      need: Case developers can deploy and update their applications independently through shared APIs.
+      success: An administrator registers a second compatible deployment without rebuilding or redeploying the hub. Existing Rapt sessions and reports remain available.
+  stakeholders:
+    administrator: Manage platform accounts, courses, professor assignments and the case application registry.
+    professor: Manage assigned course rosters, choose cases, organise teams, facilitate simulations and review class results.
+    student: Contribute to a class discussion, make an individual decision or agree on a decision with a team.
+    case_developer: Build and test an individual case application against the hub's integration requirements.
+  decisions:
+    - subject: Participation
+      choice: The professor selects demonstration, individual or team mode per session.
+    - subject: Simulation design
+      choice: Cases may use distinct stages, branching decisions, consequences, optional scoring and discussion prompts.
+    - subject: Case creation
+      choice: Develop each case as a custom application and register it with the hub.
+      implication: A developer can design a different interface and simulation for each case. The handoff must explain how to connect it to the hub.
+    - subject: Live classroom control
+      choice: Use one shared professor dashboard with custom controls supplied by the active case application.
+      implication: The hub manages start, pause, participation monitoring and end. Each application determines which case actions are available and what they do.
+    - subject: First case experience
+      choice: Run Rapt Flight Systems as an immersive management simulation with progressive evidence, decisions and hypothetical consequences.
+      implication: The professor leads a closing discussion that links business, reputation and ethics to the decisions made during the exercise.
+    - subject: Shared administration
+      choice: Administrators manage the platform, professors and courses. Professors manage teaching within their assigned courses.
+      implication: An administrator can help with enrolments and case selection. A professor can perform both tasks within an assigned course.
+    - subject: Student enrolment
+      choice: Support Excel and CSV rosters, individual additions, course invitation links and QR codes.
+      implication: A student can create an account through a course invitation. The professor can handle enrolment without creating a platform account for each student in advance.
+    - subject: Team management
+      choice: Support reusable course teams and temporary teams for one simulation, with manual assignment, random allocation, student self-selection and Excel import.
+      implication: The professor chooses the grouping method for the exercise. Temporary changes leave the saved course teams intact.
+    - subject: Team submissions
+      choice: The professor chooses among representative submission, majority voting, unanimous agreement and submission by any member for each team session.
+      implication: The method belongs to the session. A professor can reuse a case and team list with a different decision process next time.
+    - subject: Simulation pacing
+      choice: Professors can choose manual progression, automatic progression, timed rounds or independent progression with shared discussion checkpoints.
+      implication: Participation, team submission and pacing are separate settings. A professor can run a majority vote with a deadline or wait for the class to reach an agreement.
+    - subject: Reporting and visibility
+      choice: Include live dashboards, participation, decision histories, individual and team comparisons, case metrics, course history and Excel and PDF exports.
+      implication: The professor chooses named or anonymous classroom results. The choice applies to what is shared with the class.
+    - subject: Deployment
+      choice: Deploy CaSim and each case application independently. Connect them through shared APIs and register cases from the admin dashboard.
+      implication: Compatible case releases can ship without a hub release. Each application needs a way to check compatibility, monitor availability and keep active versions available.
+  first_case:
+    name: Rapt Flight Systems
+    source: Documents/Case_5_-_Rapt_Flight_Systems.pdf
+    attribution: "The PDF credits Charles Chadwick and carries a 2015 Daniels Fund copyright notice."
+    publication_check: Confirm permitted uses before distributing the PDF or publishing an adaptation.
+    source_observations:
+      - pages: "1-3"
+        content: The case describes pressure to win a bid, a rival's confidential design information and an employee raising concerns.
+      - pages: "4"
+        content: The case asks what CEO Marian O'Brien should do, why and with what consequences.
+      - pages: "5-6"
+        content: The instructor notes discuss ethical concerns, incentives and retaliation. The case does not establish that Barry misused confidential information.
+    design_constraint: The source leaves the outcome open. Any invented consequence or score must be identified as a teaching choice.
+
+prd:
+  title: Product requirements
+  in_scope:
+    - id: PR-01
+      supports: [BR-01]
+      behavior: The first screen for administrators offers Add user and Add course.
+      acceptance: An administrator can create a user and a course from the hub.
+    - id: PR-02
+      supports: [BR-02, BR-03]
+      behavior: The hub gives professors access to a distinct application for each case.
+      acceptance: A professor can open Rapt Flight Systems from the hub for a class discussion.
+    - id: PR-03
+      supports: [BR-03]
+      behavior: Each case application contains its own simulation rules.
+      acceptance: Adding another case preserves the first case and the shared user and course records.
+    - id: PR-04
+      supports: [BR-02, BR-04]
+      behavior: The professor chooses one of the three participation modes for each session.
+      acceptance: A professor can run three sessions of the same case in different modes without changing the case or earlier sessions.
+    - id: PR-05
+      supports: [BR-04]
+      behavior: In a demonstration the professor controls the projected simulation while the class discusses the decision aloud.
+      acceptance: The professor can conduct the exercise without requiring students to sign in or submit responses.
+    - id: PR-06
+      supports: [BR-04]
+      behavior: In individual mode each student signs in, submits their own decision and can see their own result.
+      acceptance: Two students in the same session can submit different decisions. Each sees the result for their own decision.
+    - id: PR-07
+      supports: [BR-04]
+      behavior: In team mode students agree on a shared decision and compare outcomes across teams.
+      acceptance: Two teams can submit different decisions. The comparison shows one response per team for the decision, regardless of team size.
+    - id: PR-08
+      supports: [BR-03, BR-05]
+      behavior: Each case defines its own stages, the evidence shown at each stage and the decisions participants face.
+      acceptance: Two cases can have different numbers of stages and different prompts without changing the hub's course or user screens.
+    - id: PR-09
+      supports: [BR-04, BR-05]
+      behavior: A case can send everyone to the same next stage or use a decision to select a different path and consequence.
+      acceptance: >-
+        In a branching exercise, two teams making different choices see the corresponding consequences.
+        In a shared exercise, both teams can receive the same next evidence despite making different choices.
+    - id: PR-10
+      supports: [BR-05]
+      behavior: A case can define how decisions contribute to a score or run without scoring.
+      acceptance: A scored case reports the result specified by its rules. An unscored case displays no numerical grade, rank or implied zero.
+    - id: PR-11
+      supports: [BR-02, BR-05]
+      behavior: Cases can include discussion prompts tied to the decisions and consequences participants experienced.
+      acceptance: The professor can use a case's own prompts to discuss the reasoning behind different outcomes.
+    - id: PR-12
+      supports: [BR-03, BR-06]
+      behavior: The hub maintains a registry that identifies each custom case application and how to open it.
+      acceptance: >-
+        Register a second application. Open each case from the hub and confirm that the selected
+        application loads with its own interface, content and decision rules.
+    - id: PR-13
+      supports: [BR-04, BR-05, BR-06]
+      behavior: A developer can use the same integration instructions for a new case regardless of its subject or decision logic.
+      acceptance: >-
+        A developer working from the handoff can connect a second test application, demonstrate all three
+        modes and return to the hub without reading or changing the first case's implementation.
+    - id: PR-14
+      supports: [BR-02, BR-07]
+      behavior: The shared professor dashboard provides start, pause, resume and end controls for the selected session.
+      acceptance: A professor can pause one session, resume it at the same point and end it without changing another session of the same case.
+    - id: PR-15
+      supports: [BR-04, BR-07]
+      behavior: The professor can monitor live participation in the unit appropriate to the selected mode.
+      acceptance: >-
+        In individual mode the professor sees progress by student. In team mode four members of a team
+        submitting one answer count as one responding team. A demonstration can proceed without a student roster.
+    - id: PR-16
+      supports: [BR-05, BR-06, BR-07]
+      behavior: The professor can invoke the current case's teaching actions from the shared dashboard.
+      acceptance: >-
+        Open two applications in separate sessions. Each dashboard offers the actions supplied by its own case.
+        Triggering an action updates only the intended session. Students cannot invoke professor actions.
+    - id: PR-17
+      supports: [BR-04, BR-08]
+      behavior: Participants take management roles in Rapt Flight Systems and make decisions as additional evidence becomes available.
+      acceptance: In each mode, participants can act on the initial information, receive a new fact and explain their subsequent decision.
+    - id: PR-18
+      supports: [BR-05, BR-08]
+      behavior: Rapt Flight Systems shows hypothetical business, reputational and ethical consequences that depend on the decisions made.
+      acceptance: >-
+        Two different responses to the same evidence produce different outcomes. Each outcome explains its
+        connection to the choice, identifies all three dimensions and is clearly labeled as simulated.
+    - id: PR-19
+      supports: [BR-02, BR-07, BR-08]
+      behavior: The professor can lead a final discussion of management decisions, consequences and unresolved questions.
+      acceptance: >-
+        In a demonstration the professor can review the class's path. In individual and team sessions
+        the professor can compare paths and connect each decision to the evidence available at the time.
+    - id: PR-20
+      supports: [BR-01, BR-09]
+      behavior: Administrators manage platform users, create courses and assign professors to teach them.
+      acceptance: Assign a professor to Business Ethics. The course appears in that professor's teaching view. Another professor without an assignment cannot manage it.
+    - id: PR-21
+      supports: [BR-01, BR-09]
+      behavior: Administrators and assigned professors can enrol students in a course and remove them from its roster.
+      acceptance: A professor removes a student from one of two courses. The student retains their platform account and access to the other course.
+    - id: PR-22
+      supports: [BR-02, BR-06, BR-09]
+      behavior: Administrators register case apps. Administrators and assigned professors can select registered cases for courses.
+      acceptance: >-
+        Use Rapt Flight Systems in two courses. Removing it from one course's selection leaves the other course
+        and the registered application intact. A professor cannot modify the platform registry.
+    - id: PR-23
+      supports: [BR-04, BR-07, BR-09]
+      behavior: Professors manage teams and sessions and review results within their assigned courses.
+      acceptance: >-
+        Given two classes running Rapt, a professor assigned only to the first can manage its teams,
+        start and pause its session and review its results. A direct link to the other class grants no access.
+    - id: PR-24
+      supports: [BR-09, BR-10]
+      behavior: A professor can upload a course roster from an Excel workbook or CSV file.
+      acceptance: Import the same roster in both formats. Each valid student appears once in the selected course. Other courses remain unchanged.
+    - id: PR-25
+      supports: [BR-09, BR-10]
+      behavior: A professor can add an individual student to an assigned course, including someone who needs an invitation to register.
+      acceptance: Add one existing student and one new student. The existing account is reused. The new student can complete registration and join the course.
+    - id: PR-26
+      supports: [BR-09, BR-10]
+      behavior: A professor can share a course invitation as a link or QR code. Students can sign in or create an account to join.
+      acceptance: >-
+        A new student scans the code, registers and joins the intended course. Opening the equivalent
+        link with the same account returns to that course with one membership and no additional privileges.
+    - id: PR-27
+      supports: [BR-04, BR-09, BR-11]
+      behavior: The professor can use existing course teams or create temporary teams for one session.
+      acceptance: Run two sessions with different groups. Starting another session with course teams restores the saved groups and preserves results from both earlier sessions.
+    - id: PR-28
+      supports: [BR-09, BR-11]
+      behavior: A professor can create teams and assign enrolled students manually.
+      acceptance: Move a student from one team to another during setup. The professor sees the updated membership and the student appears on exactly one team for that session.
+    - id: PR-29
+      supports: [BR-09, BR-11]
+      behavior: A professor can randomly allocate selected students to teams.
+      acceptance: Generate six teams from 24 enrolled students. Confirm that each selected student appears once, then launch with the reviewed groups.
+    - id: PR-30
+      supports: [BR-04, BR-11]
+      behavior: A professor can allow students to select their own team from the groups available for an exercise.
+      acceptance: An enrolled student can choose an available team while selection is open. The professor can see that choice and close selection before launch.
+    - id: PR-31
+      supports: [BR-10, BR-11]
+      behavior: A professor can upload team assignments from Excel.
+      acceptance: Import assignments for enrolled students, verify the groups against the workbook and repeat the import without duplicating teams or memberships.
+    - id: PR-32
+      supports: [BR-04, BR-07, BR-12]
+      behavior: The professor chooses one of four submission methods in team session setup. Each team sees the selected method before deciding.
+      acceptance: Run the same case with each method. A new selection leaves earlier sessions unchanged. Demonstrations and individual sessions do not require a team submission method.
+    - id: PR-33
+      supports: [BR-11, BR-12]
+      behavior: In representative mode one designated team member submits on behalf of the group.
+      acceptance: The designated member can submit a complete response. Other members can review the decision and cannot submit it on behalf of the team.
+    - id: PR-34
+      supports: [BR-12]
+      behavior: In majority mode the team adopts a proposal when more than half of eligible team members support it.
+      acceptance: In a team of six, a split of three, two and one leaves the decision unresolved. Four votes for one proposal settle it.
+    - id: PR-35
+      supports: [BR-12]
+      behavior: In unanimous mode every eligible team member must agree to the same proposal.
+      acceptance: With six eligible members, five approvals leave the decision pending. The sixth approval completes one team decision.
+    - id: PR-36
+      supports: [BR-12]
+      behavior: In any-member mode any current member can confirm the team's decision.
+      acceptance: If two teammates submit different choices at the same time, only one is accepted. Everyone sees the accepted decision and the case applies its effects once.
+    - id: PR-37
+      supports: [BR-07, BR-13]
+      behavior: The professor chooses how the simulation progresses when setting up the session. The dashboard and participant views show how the current round will end.
+      acceptance: Run the same case under all four pacing options. Changing the pacing for a new session leaves earlier sessions unchanged.
+    - id: PR-38
+      supports: [BR-07, BR-13]
+      behavior: In manual mode the professor releases each new stage.
+      acceptance: When the last team submits, the class stays at the current stage until the professor advances it.
+    - id: PR-39
+      supports: [BR-12, BR-13]
+      behavior: In automatic mode the next decision stage opens when all required responses are final.
+      acceptance: If five teams have submitted and a sixth is voting, wait. When the sixth team reaches its threshold, advance once.
+    - id: PR-40
+      supports: [BR-07, BR-12, BR-13]
+      behavior: In timed mode the professor sets the duration of a round. The class sees the remaining time.
+      acceptance: At expiry the round closes once, accepted decisions stand and unresolved votes are recorded as missing. Later submissions cannot change the closed round.
+    - id: PR-41
+      supports: [BR-04, BR-05, BR-13]
+      behavior: In independent mode each student or team progresses along its own path until a shared discussion checkpoint.
+      acceptance: A team completing its path can reach a waiting screen while another team continues. Neither team can skip a shared checkpoint.
+    - id: PR-42
+      supports: [BR-07, BR-14]
+      behavior: The professor can track participation and decisions as the session runs.
+      acceptance: The dashboard distinguishes people who joined, teams still voting and accepted responses. Reconnecting and retrying a submission do not increase the counts.
+    - id: PR-43
+      supports: [BR-08, BR-14]
+      behavior: The professor can inspect the evidence, final response, reasoning and outcome at each step in an individual or team's decision history.
+      acceptance: In Rapt, trace one team's initial recommendation, the new information, its final recommendation and the associated hypothetical consequence.
+    - id: PR-44
+      supports: [BR-05, BR-14]
+      behavior: Compare individuals or teams on equivalent prompts and show the metrics supplied by the case.
+      acceptance: Compare Rapt recommendations before and after the reveal. A scored test case displays its own metrics and units without introducing a grade in Rapt.
+    - id: PR-45
+      supports: [BR-09, BR-14]
+      behavior: Assigned professors can review reports for earlier sessions in their courses and compare compatible sessions.
+      acceptance: Filter by course, case and date. Show the version, mode and sample size for each result. Changing the current roster leaves historical totals unchanged.
+    - id: PR-46
+      supports: [BR-14, BR-15]
+      behavior: The professor chooses named or anonymous results when releasing a comparison to the class.
+      acceptance: >-
+        Present the same comparison both ways. Only the named view identifies students or teams.
+        The anonymous view has the same totals and contains no identity mapping. Private records remain intact.
+    - id: PR-47
+      supports: [BR-14, BR-15]
+      behavior: The professor can export session and course reports to Excel and PDF.
+      acceptance: >-
+        Download the same filtered report in both formats. Verify that counts, case metrics, filters,
+        reporting period and visibility match the preview and that the files open with legible tables.
+    - id: PR-48
+      supports: [BR-03, BR-06, BR-16]
+      behavior: An administrator can register and activate a separately deployed case application through the dashboard.
+      acceptance: Record the hub build identifier, add a compatible second application and launch it from a course. The hub build and running deployment remain unchanged.
+    - id: PR-49
+      supports: [BR-07, BR-14, BR-16]
+      behavior: A shared API carries authorised launch context, teaching actions, session progress and reportable outcomes between the hub and each case.
+      acceptance: From an assigned course, launch the remote Rapt app, submit a decision, release the next evidence from CaSim and verify the resulting history in the hub.
+    - id: PR-50
+      supports: [BR-03, BR-14, BR-16]
+      behavior: Updating or losing access to one application preserves unrelated cases and previously recorded results.
+      acceptance: Activate a new Rapt version during an existing session. Existing participants resume on the original release. New sessions use the new release. A case outage leaves other applications and earlier reports available.
+  administration:
+    distinction: >-
+      A platform account identifies a person. An enrolment links a student to one course.
+      A teaching assignment lets a professor manage that course. Registering a case makes it available
+      for selection. Selecting it for a course lets the professor create sessions using it.
+    permissions:
+      platform_administrator:
+        scope: Platform
+        actions: [manage_users, manage_courses, assign_professors, register_cases, manage_enrolments, select_course_cases]
+      professor:
+        scope: Assigned courses
+        actions: [manage_enrolments, select_course_cases, manage_teams, manage_sessions, review_class_results, release_comparisons, export_reports]
+      student:
+        scope: Enrolled courses and authorised sessions
+        actions: [choose_team_when_enabled, join_session, participate, view_own_results, view_released_comparisons]
+    proposed_screens:
+      admin_home:
+        primary_actions: [Add user, Add course, Register case application]
+        sections:
+          - name: Users
+            show: Display name, sign-in identifier, account status and role.
+            actions: [Find user, Add user, Edit profile, Manage access, View course memberships]
+          - name: Courses
+            show: Course title, code, term, assigned professors, student count and selected case count.
+            actions: [Add course, Assign professor, Manage enrolments, Select cases, Archive course]
+          - name: Case applications
+            show: Case title, identifier, version, available modes and registration status.
+            actions: [Register application, Check compatibility, Activate release, Review course assignments]
+        first_use: An empty hub offers account and course creation immediately. Courses without teaching assignments display an Assign professor action.
+      professor_home:
+        entry: Open My courses and choose an assigned course.
+        sections: [Students, Case library, Teams, Sessions, Results]
+        student_actions: [Import roster, Add student, Copy invitation link, Show QR code]
+        team_actions: [Use course teams, Create session teams, Assign manually, Randomise, Open self-selection, Import Excel assignments]
+        readiness: >-
+          Show which setup items are outstanding for the selected mode. A demonstration needs a selected case.
+          Individual participation needs enrolled students. Team participation also needs team assignments and a submission method.
+      student_home:
+        entry: Choose an enrolled course and open its available session.
+        show: Course and case name, participation mode, session status, assigned team when applicable and the next permitted action.
+    proposed_workflow:
+      - The administrator creates Business Ethics, assigns its professor and registers a compatible release of Rapt Flight Systems.
+      - The professor opens Business Ethics, enrols students, selects Rapt and creates a team session.
+      - The professor checks the teams, selects the submission method and pacing, then starts the session from the shared dashboard.
+      - Each enrolled student enters the correct team view. The professor monitors one response per team and leads the discussion.
+    proposed_rules:
+      - circumstance: An administrator and professor enrol the same person in the same course.
+        outcome: Keep one active enrolment. Show the existing member without creating a duplicate.
+      - circumstance: A professor tries to enrol someone whose platform account is suspended.
+        outcome: Keep the suspension in force. Refer account reactivation to the administrator. Course enrolment cannot grant staff privileges.
+      - circumstance: A student moves from one course to another.
+        outcome: >-
+          Check permission for each roster change. End the old membership and enrol the same account in
+          the new course. Preserve original responses, team attribution and closed participation counts
+          in the old course. Assign the student to a new team separately.
+      - circumstance: A student enrols after a session has started.
+        outcome: >-
+          Include the student in future sessions by default. The professor can admit them to the current
+          open prompt once any required team assignment is complete. Preserve earlier rounds as recorded.
+      - circumstance: A course member loses access during a live session.
+        outcome: Recheck membership on the next action and reconnect. Stop further updates to that member, preserve accepted responses and leave other members connected.
+      - circumstance: An administrator changes the assigned professor.
+        outcome: Check the new teaching assignment before allowing further controls. The former professor loses access to the course on removal.
+      - circumstance: A course is archived or a case is removed from the course selection.
+        outcome: Prevent new sessions under that assignment. Preserve past results and warn if a live session still depends on the assignment.
+  proposed_enrolment_workflow:
+    shared_roster:
+      identity: Match an existing account by verified email. Use the account ID and course ID to enforce one membership per student per course.
+      invitation: For a student without an account, keep an invitation pending until the student verifies their address and accepts. Reconcile any matching invitation when they join by another method.
+      visibility: Show active students, pending invitations and entries needing attention separately. Count active students when preparing teams.
+      course_scope: Enrolment grants student access to the selected course. Session admission and team assignment are separate steps.
+    roster_import:
+      formats: [xlsx, csv]
+      template:
+        required_columns: [full_name, email]
+        optional_columns: [student_id]
+        example: {full_name: Asha Mehta, email: asha@example.org, student_id: "0042"}
+      steps:
+        - Choose a course, download the column template or select an existing roster, and match the columns.
+        - Preview the target course and classify rows as existing accounts to enrol, new invitations, already enrolled, duplicates or errors.
+        - Show row numbers and reasons for invalid or conflicting entries. Allow cancellation without changing the roster.
+        - On confirmation, process valid rows once. Show totals and allow correction and retry of failed rows without repeating successful invitations.
+      safeguards:
+        - Read identifiers as text to preserve leading zeroes. Treat spreadsheet data as values and reject formulas in imported fields.
+        - Flag conflicting email and student identifiers for review. Do not merge accounts by name or overwrite an existing account profile from a roster.
+        - Adding a roster leaves students absent from the file enrolled unless an authorised person explicitly removes them.
+    individual_addition:
+      - Enter the student's email and name or select a known student. Confirm the course before adding the student.
+      - Reuse a matching account or offer a personal registration invitation. Show an existing membership or pending invitation instead of duplicating it.
+    shared_invitation:
+      - Generate a course invitation with an expiry. Display the same invitation as a copyable link and a QR code.
+      - Show the course title and term before joining. On sign-in or verified registration, return the student to that course to confirm enrolment.
+      - Allow the professor to close or replace the invitation. Expired or revoked invitations explain how to request a new one. Existing memberships stay active.
+      - A personal invitation requires the invited address. A shared course link allows several students to join, each using their own verified account.
+      - Prevent a suspended user or a removed member from regaining access through a shared link. Require an authorised reinstatement.
+    acceptance_example:
+      input: A file has seven rows. Two are existing accounts to enrol, two are new students, one is already enrolled, one repeats a valid row and one has no email.
+      expected: >-
+        The preview accounts for all seven rows. Confirmation adds two active memberships and two pending invitations.
+        The existing member stays enrolled, the duplicate adds nothing and the professor can correct the missing email.
+      overlap: >-
+        One invited student scans the course QR code and registers with the same verified address.
+        Resolve the pending invitation and activate one membership. Reopening the personal link or reimporting
+        the roster creates no additional membership, invitation or team placement for that student.
+  team_management:
+    owner: The hub manages team membership. Each case uses the current session's teams to share evidence, decisions and outcomes with the correct members.
+    scope:
+      course: The professor saves groups for reuse across sessions in the course.
+      session: The professor creates groups for one simulation. These groups leave the underlying course teams unchanged.
+    methods: [manual, random, student_self_selection, excel_import]
+    example: A professor can keep six existing teams of four for Rapt or regroup the same 24 students into eight teams of three for a different case.
+    proposed_setup:
+      - Choose course or session teams. Show the target course and session before applying any changes.
+      - Choose a method, allocate members and review team sizes, unassigned participants and conflicts.
+      - Confirm the groups before launch. Show students their own team and show the professor the full allocation.
+    proposed_method_rules:
+      manual: Allow the professor to name teams, add members and move students during setup. Preview any conflicts before saving.
+      random: >-
+        Accept a team count or a maximum team size. Randomise the selected students and distribute them as evenly as possible.
+        Show a preview and allow a reshuffle before confirmation. Keep the confirmed grouping on page refresh.
+      student_self_selection: >-
+        Show available seats while selection is open. If two students choose the last seat simultaneously, confirm only one,
+        refresh availability for the other and let them choose again. Allow the professor to place any remaining students.
+      excel_import:
+        format: xlsx
+        columns: [email, team_name]
+        example: {email: asha@example.org, team_name: Team A}
+        validation: >-
+          Match each email to an active enrolment in the selected course. Flag unknown students, conflicting team assignments
+          and capacity violations by row. Keep the previous groups intact until the professor reviews and confirms the changes.
+        correction: Direct the professor to enrol missing students first. Reimporting identical assignments leaves the groups unchanged.
+    proposed_roster_checks:
+      - List active students who lack a team separately. Exclude pending invitations and prevent simultaneous membership of two teams in the same session.
+      - Copy the reviewed team list into the session at launch. Changes to course groups affect future sessions without rewriting earlier decisions.
+      - If the professor admits a late arrival to a team that has already answered, show the accepted decision and keep the team's response count unchanged.
+      - Do not move a student between active teams after they have seen private evidence from one path.
+    submission:
+      selected_by: Professor
+      scope: One team session
+      methods: [representative, majority, unanimous, any_member]
+      decision_unit: One final response per team for each decision the team encounters.
+      proposed_rules:
+        representative: The team designates a member. If unavailable, the professor can transfer submission rights to another member while preserving the draft. A story role grants no submission rights.
+        majority: Each eligible member supports one complete proposal at a time. Accept the first proposal with more than half of the eligible votes.
+        unanimous: All eligible members must approve the same version of a complete proposal. A missing vote leaves the decision pending.
+        any_member: Show the complete response for confirmation. Accept the first valid confirmation while the prompt is open and return that response to every member.
+      proposed_voting_workflow:
+        - The team prepares one or more proposals. The case app checks the required fields and the hub presents each complete proposal to the team.
+        - When voting opens, record the eligible members and the proposal versions. Each student can change their vote until the decision is final or the round closes.
+        - If the team edits a proposal, show the revision to all members and require fresh approval of the changed text. Do not transfer votes to a new version.
+        - Record the accepted proposal once when the threshold is reached. Show it to the team and report one completed response to the professor.
+      proposed_exceptions:
+        split_vote: Keep the prompt open for discussion and another vote. Show the number of approvals needed. Never choose a winner by chance.
+        connection_loss: Keep the eligibility list and saved vote intact. Reconnecting restores the current state and cannot add a second vote.
+        changed_membership: A late arrival can vote from the next decision. If the professor changes eligibility for an unresolved decision, explicitly restart that vote and tell the team.
+        pause: Preserve drafts and votes. Block changes and confirmations until the professor resumes the session.
+        closure: If the professor closes the prompt before agreement, mark the response missing. Leave the decision and outcome empty. The case must still provide a route to the discussion.
+        simultaneous_actions: Process the final approval and prompt closure in a single order. If approval wins, retain the response. If closure wins, reject the late vote. Apply any consequence only once.
+      rapt_example:
+        decision: Six managers consider pausing the bid, continuing with a separate team or withdrawing.
+        review: Each proposed response includes the choice, reasoning and, in round two, the safeguards. Two proposals with different safeguards remain distinct even if their bid positions match.
+        first_vote: Three members support pausing, two support continuing and one supports withdrawing. The team has yet to submit.
+        revised_vote: A fourth member supports the original pause proposal. It passes under majority voting. Unanimous agreement would require two more approvals.
+        result: The professor sees one completed team response under majority voting. Rapt releases the outcome according to the session pacing and its checkpoints.
+    proposed_verification:
+      - Allocate 25 students randomly across six teams. Expect five teams of four and one team of five, with each student listed once.
+      - Import a workbook that assigns one student to two teams. Identify both rows and leave the prior assignment intact pending correction.
+      - Change the saved course teams after a Rapt session. The session still shows the group that made each decision at the time.
+      - Launch a temporary grouping, then open a new session using the course grouping. Verify that the temporary changes have not carried over.
+  application_boundaries:
+    hub: Manage users, courses, the case registry, the professor dashboard, session status, pacing, teams, submissions, participation, shared reporting and visibility.
+    case_application: Own the case interface, materials, teaching actions, decisions, possible paths, consequences, scoring rules, case metrics and discussion prompts.
+    shared_capabilities: Support classroom participation in all three modes across applications.
+    proposed_storage: The hub keeps accepted decisions and reportable outcomes with their original case version. Each app owns its internal simulation state.
+  participation_and_progress:
+    principle: The participation mode determines whose decision counts. The case determines what happens after that decision.
+    demonstration:
+      decision_for: The class as a whole.
+      example: The professor enters one choice after the class discusses the evidence.
+    individual:
+      decision_for: One student.
+      example: Two students in the same class can follow different paths.
+    team:
+      decision_for: One team.
+      example: All members see their team's consequence. Another team can see a different one.
+  pacing:
+    selected_by: Professor
+    scope: Session
+    modes: [manual, automatic, timed, independent]
+    proposed_rules:
+      manual: Wait for the professor to advance. If some responses are missing, show the count and ask the professor to confirm closure before showing more evidence.
+      automatic: Wait for all required final responses at the current stage. A professor can explicitly close an incomplete round after reviewing the missing count.
+      timed: Run for the configured duration. Close at expiry even if some votes remain unresolved. The professor can extend the time before expiry or explicitly close early.
+      independent: Each participant or team can continue when its own response is final. Wait at shared checkpoints until the professor releases the class.
+    proposed_counting:
+      demonstration: Count one response entered by the professor for the class. Independent pacing follows this single path.
+      individual: Count one final response per eligible student assigned to the prompt.
+      team: Count a team once its selected submission method produces a final response. A pending vote is incomplete.
+      eligibility: Record who is expected to respond when the prompt opens. Make late admissions explicit. A lost connection does not reduce the required count.
+      empty_stage: A stage with no eligible respondents requires professor review. A briefing or discussion without a decision waits for its declared release action.
+    proposed_safeguards:
+      - Close the relevant prompt before revealing evidence that could influence its answers. Keep earlier responses locked.
+      - Pause timers, voting, submissions, automatic advances and case reveals together. Resume from the saved remaining time.
+      - Use the hub's deadline for all devices. On reconnect fetch the current stage, remaining time and accepted decision. Never restart a timer on refresh.
+      - If an acceptance and closure coincide, record one authoritative order. Reject a response at or after the deadline. Ignore a superseded timer after an extension or pause.
+      - Before a professor releases an incomplete checkpoint, show a warning. Timed closure follows the announced deadline. Route participants with missing decisions to the next permitted activity without inventing an answer.
+    proposed_verification:
+      - Pause a five-minute round with two minutes remaining. Reconnect a student and resume after three minutes. Both professor and student should still see two minutes remaining at resume.
+      - Let a vote expire one approval short of unanimity. Confirm that the team has no final decision, score or assigned consequence for that prompt.
+      - Have two paths reach a common checkpoint at different times. Confirm that the dashboard distinguishes students still working from those waiting for discussion.
+  proposed_professor_dashboard:
+    session_header: Show the course, case, session, participation mode, pacing, team submission method when applicable and live status.
+    common_controls:
+      ready: [start]
+      live: [pause, end]
+      paused: [resume, end]
+      ended: []
+    progress:
+      demonstration: Show the current prompt and whether a class decision was recorded.
+      individual: Show the number of distinct students who submitted out of those assigned the current prompt.
+      team: Show the number of teams with a final response out of those assigned the current prompt. Distinguish teams still voting from teams that have submitted.
+      branches: Group progress by the decision each participant or team actually faces. Exclude those on unrelated paths from the denominator.
+      example: In a class of 24 students on six teams, four team submissions display as 4 of 6 teams. A second member opening the same response leaves the count at four.
+    case_panel: Show the current teaching stage, permitted actions, their effect on the class and any reason an action is unavailable.
+    projection: Offer a separate class view containing only released material. Show names only on explicit named release. Keep instructor notes, controls and private response details on the professor screen.
+    state_rules:
+      - event: Start
+        effect: Verify access and case availability, open the first permitted stage and allow the class to take part.
+      - event: Pause
+        effect: Freeze all active paths and timers. Preserve accepted responses, votes and drafts.
+      - event: Resume
+        effect: Restore each path and remaining time. Students can continue without rejoining the session.
+      - event: End
+        effect: Confirm the action if responses are outstanding, close submissions and preserve the final session record for review.
+      - event: Reconnect
+        effect: Refresh the session status, released evidence and accepted response before enabling controls. Rejoining a paused session keeps it paused.
+      - event: Conflicting actions
+        effect: Apply each accepted action once. If the session changed before an action arrived, show the latest state and explain why the old action was refused.
+  reporting:
+    audiences:
+      professor: A private dashboard shows participation, attributable decision histories, comparisons, case metrics and historical course reports.
+      classroom: The professor selects the results to release and chooses named or anonymous display.
+      student: A student can review their own results, their team's shared results and comparisons released to the class.
+    proposed_views:
+      live: Show joined students, eligible decision makers, responses received, teams voting, missing responses after closure, time remaining and checkpoint status.
+      decision_history: Show the sequence of released evidence, accepted choice, reasoning, elapsed time, branch and consequence for a person, team or demonstration.
+      comparison: Show counts and percentages for each choice and a before-and-after table for repeat decisions. Provide a readable table alongside each chart.
+      course_history: Filter by course, case, release, date, participation mode and session. Compare compatible exercises and open any underlying session.
+      case_metrics: Show a metric's label, value, unit and definition from the case release. Group incompatible definitions separately, including changes of units between versions.
+    proposed_visibility:
+      default: Start with results private. Preview anonymous results first. A professor must explicitly choose to show names before publishing a named comparison.
+      named: Show the student name in individual mode or the team name in team mode. A demonstration has one class decision.
+      anonymous: >-
+        Use labels stable within the session, such as Team A, so the class can follow changes between rounds.
+        Omit actual team names, student names, account identifiers, contact details and the lookup between
+        labels and identities. Explain to the professor that a small group or distinctive answer may still be recognisable.
+      free_text: Keep raw written reasons private by default. Allow a professor to preview, redact and release a selected excerpt without changing the original.
+      votes: Report voting progress and aggregate counts. Keep each member's ballot private to that voter. A team submission represents the team and does not establish individual agreement.
+      exclusions: Keep instructor notes, unreleased evidence, drafts and individual ballots out of classroom reports and exports.
+      release: >-
+        Show the audience, scope and name setting in a preview. Release a separate class view with only approved fields.
+        Hiding a comparison or changing to anonymous mode updates connected screens and subsequent fetches.
+        Previously downloaded files and information people have already seen cannot be recalled.
+    proposed_metrics:
+      student_participation: Count distinct eligible students who joined the session. Show the eligible headcount separately. In a demonstration, student attendance is unknown unless recorded separately.
+      response_rate: Divide final responses by expected responses for that prompt. Count one response per student, team or class according to mode.
+      choice_share: Divide final responses selecting the choice by all final responses to the equivalent prompt. Report missing answers separately.
+      change_rate: Divide changed choices by the number of participants or teams with both decisions. Compare equivalent options across the two designated rounds even though the evidence changed.
+      decision_time: Measure seconds from availability of a prompt to final acceptance for each respondent. Subtract paused time. Average completed responses only and show the sample size.
+      no_data: Show unavailable when the denominator is zero. Preserve a real score of zero. Display unresolved and missed decisions separately from scores.
+      comparability: >-
+        For peer comparisons, use the same decision and evidence set. For change over time, use a case-defined
+        pair of prompts with corresponding choices. Keep individual, team and demonstration results separate.
+    proposed_exports:
+      common: >-
+        Select the course, sessions, filters and audience. Preview the data, then verify the professor's current course
+        access at generation and download. Use the same report snapshot for the preview, Excel and PDF.
+      excel: Provide an XLSX workbook with summary, participation, decisions and case metrics sheets. Preserve text as text, including responses beginning with formula characters.
+      pdf: Provide a paginated report with course, session dates, applied filters, visibility, summary, labelled charts, underlying counts and repeated table headings.
+      anonymous_check: Inspect worksheet cells, hidden sheets, document metadata, chart source data, filenames and PDF text. Exclude direct identifiers and the mapping to real names.
+    proposed_rapt_test:
+      description: Illustrative six-team exercise using anonymous labels. Each row records first and final bid positions.
+      rows:
+        - {team: A, first: continue_separately, final: pause_for_review}
+        - {team: B, first: pause_for_review, final: pause_for_review}
+        - {team: C, first: continue_separately, final: withdraw}
+        - {team: D, first: continue_separately, final: continue_separately}
+        - {team: E, first: pause_for_review, final: pause_for_review}
+        - {team: F, first: null, final: continue_separately}
+      expected:
+        first_round_submissions: 5
+        final_round_submissions: 6
+        final_distribution: {pause_for_review: 3, continue_separately: 2, withdraw: 1}
+        matched_teams: 5
+        changed_teams: 2
+        change_rate_percent: 40
+      discussion: Two of the five teams that answered both times changed their advice. What made one pause and the other withdraw after seeing the same evidence?
+      verification: Confirm identical totals on the private dashboard, classroom view, Excel and PDF. Only the explicitly named views can identify a team.
+  proposed_engine_checks:
+    - scenario: A case with predefined stages contains a missing destination, an unreachable stage or a loop with no exit.
+      expected: The case developer's tests identify the affected stages before release. For dynamic simulations, test that each supported path can reach the debrief.
+    - scenario: A participant tries to open a future stage or another team's path directly.
+      expected: Withhold unreleased information and leave the participant's recorded progress unchanged.
+    - scenario: A participant reconnects or submits the same choice twice.
+      expected: Restore the recorded path and apply the consequence and score only once.
+    - scenario: Teams follow different paths before the discussion.
+      expected: Compare peers on matching prompts and evidence. Show a change between different stages only for the case's explicitly linked before-and-after decisions.
+    - scenario: A new case version is released while a class is running.
+      expected: The session keeps its original case content and rules, including when someone rejoins.
+    - scenario: Test numerical scoring separately from Rapt's qualitative consequences.
+      expected: >-
+        Use a fictional test case with two choices, distinct consequences and a common discussion stage.
+        Run both paths in all three participation modes. Verify the expected score for each and confirm that
+        Rapt Flight Systems still works with scoring disabled if the proposed flow is adopted.
+  proposed_safeguards:
+    - Keep the instructor guide in a private professor view. Prepare separate materials for students and the projector.
+    - Verify that a student cannot retrieve instructor notes through a direct link, a downloaded PDF or a response from the server.
+    - Keep each session's decisions separate, even when the same students repeat the same case in another mode.
+  illustrative_classroom_example:
+    prompt: What should Marian do next, and what risk would that create?
+    demonstration: The professor asks for competing recommendations and enters the class's choice.
+    individual: Each student submits a recommendation and a reason before hearing from peers.
+    team: Each team agrees on a recommendation and explains how it weighed the risk against the pressure to win the bid.
+  proposed_first_case_flow:
+    design: >-
+      Participants advise Rapt's management on a competitive bid. After an employee raises a concern,
+      they decide how to proceed and receive a simulated follow-up from people affected by their decision.
+    learning_objectives:
+      - Separate verified evidence, reported claims and assumptions under business pressure.
+      - Explain whose interests a decision protects and which risks it leaves unresolved.
+      - Reassess a recommendation after new information and defend the response to employees and the customer.
+    case_roles:
+      demonstration: The professor chairs a management meeting and records the action agreed by the class.
+      individual: Each student acts as a manager advising the CEO and submits an independent response.
+      team: >-
+        Team members consider the perspectives of the bid lead, engineering manager and ethics lead.
+        A person can take more than one perspective in a small team. The team submits one management response.
+      permissions: These are teaching roles within the story. They confer no additional hub access or professor permissions.
+    presentation:
+      briefing: Show a bid briefing, an evidence timeline and the current decision as a management task.
+      evidence: Distinguish case facts from statements attributed to a character. Display the relevant page reference for the professor.
+      simulated_material: Label every authored role brief, choice, follow-up and consequence as part of the simulation. Keep fictional developments separate from the source timeline.
+      scoring: Use qualitative consequences for this pilot. Preserve the option for other case applications to use numerical scores.
+    first_round:
+      stage_id: initial_advice
+      source_pages: [1, 2]
+      evidence: Pages 1 and 2 describe pressure to win the bid and an account of how the company received unsolicited information about a competitor.
+      prompt: What should Rapt do about the bid at this point, and why?
+      response:
+        bid_position: [pause_for_review, continue_separately, withdraw]
+        explanation: Identify the key fact, the reason for the recommendation and one uncertainty to resolve.
+      interpretation: >-
+        Treat the response as provisional advice from a simulated management group.
+        The case does not establish that the CEO heard or acted on this advice.
+    second_round:
+      stage_id: revised_advice
+      source_pages: [3, 4]
+      evidence: On page 3, Tanya reports that three pages were marked private and that she was asked to use the information to undermine a competitor's design.
+      context: Marian has received an initial account from the people who interviewed staff. The source leaves her decision open.
+      prompt: What should Marian do now? Which fact most influenced your advice?
+      response:
+        bid_position: [pause_for_review, continue_separately, withdraw]
+        explanation: Justify the final action. If there is an earlier response, explain what changed or reinforced the recommendation.
+        safeguards: Explain how to handle the documents, protect employees who raised concerns, and decide whom to inform.
+      rule: Every bid option allows the same safeguards. Choosing to withdraw does not settle who should be told or what should be investigated.
+    consequence_release:
+      stage_id: follow_up
+      trigger: Release each eligible participant's or team's outcome under the selected pacing rule. Keep class comparisons private until the professor opens discussion.
+      label: Hypothetical outcome for discussion
+      logic: >-
+        Use the accepted final bid position to select one possible follow-up below. Show the participant's
+        own safeguards alongside it. Use the first response to identify a change in advice, without assuming
+        the first recommendation was implemented. Leave evaluation of written reasons to the class.
+      scenarios:
+        pause_for_review:
+          action: Pause the bid and review which parts of the proposal may be affected.
+          business: The review leaves the bid team one working day to complete revisions. The customer requests a delivery update.
+          reputation: The account manager wants an explanation for the delay that the company can stand behind.
+          ethics: An engineer is willing to speak but worries that colleagues will infer who raised the concern.
+          discussion: What can management tell the customer now, and how will it protect employees during the review?
+        continue_separately:
+          action: Continue with a separate team using independently sourced material.
+          business: Reassigning staff keeps the proposal moving but delays work on another customer project.
+          reputation: The buyer asks how Rapt can demonstrate that its comparisons use independent sources.
+          ethics: A new team member asks whether earlier draft language may still reflect the competitor's material.
+          discussion: What evidence would justify continuing, and what discovery would cause you to stop?
+        withdraw:
+          action: Withdraw the bid and review the conduct of the proposal team.
+          business: Rapt loses the opportunity to win this bid and must reassign the proposal team.
+          reputation: The buyer asks whether the withdrawal reflects a wider issue with Rapt's proposals.
+          ethics: Employees begin blaming whoever raised the concern. The original conduct still requires examination.
+          discussion: How will you explain the withdrawal and protect employees while establishing what happened?
+      no_final_decision: Record a missing response. Invite the participant to join the discussion without assigning a simulated outcome.
+    debrief:
+      stage_id: discussion
+      evidence_to_show: The original advice, new information, final choice, proposed safeguards and the matching hypothetical follow-up.
+      comparison: Compare initial and final choices only for matched responses. Count a change when the two bid positions differ.
+      questions:
+        - Which claims could management verify, and what remains uncertain?
+        - Who bears the cost of the decision? Who might be reluctant to report a similar concern in future?
+        - What would you change if your proposed safeguards failed?
+        - Which parts of this outcome came from the case, and which were added for discussion?
+      professor_note: Avoid treating suspicion about Barry as established misconduct or any simulated outcome as the correct answer.
+    pacing_examples:
+      manual: The professor closes each decision round, releases Tanya's report after the first, shows private consequences after the second and opens the discussion.
+      automatic: Release the report when all first responses are final. Release private outcomes when all second responses are final. The professor can close an incomplete round explicitly.
+      timed: Set a duration for each decision round. Release the report after the first deadline and private outcomes after the second. Record unresolved responses as missing.
+      independent: Teams wait for a shared release of Tanya's report after the first round. Once a team finalises its second response, it can privately explore its own consequences while others finish.
+    shared_checkpoints:
+      - Close initial advice for the entire class before anyone receives Tanya's report. A team that missed the first decision can still make the second.
+      - The professor opens the final class discussion in every mode. Close outstanding votes and confirm any missing responses before comparing paths.
+    professor_actions:
+      - {id: reveal_tanya_report, from: initial_advice, to: revised_advice}
+      - {id: show_simulated_outcomes, from: revised_advice, to: follow_up}
+      - {id: open_discussion, from: follow_up, to: discussion}
+    manual_dashboard_walkthrough:
+      - The professor starts a team session. The hub displays six assigned teams. Rapt shows the initial decision and a private control to reveal Tanya's report.
+      - Five teams have submitted. The professor sees a warning that revealing the report will close the first round with one response missing.
+      - The professor can wait or confirm. On confirmation, close the first round before releasing the new evidence. Preserve the five original recommendations.
+      - The sixth team reconnects. Show the new evidence and allow a second response. A late first response cannot be counted after the reveal.
+      - All six teams submit in round two. Show six final responses and five matched pairs for comparison. The missing first response counts as neither a change nor an unchanged decision.
+      - The professor releases outcomes. A team that paused sees a schedule problem. A team that withdrew faces an employee trust problem. The class discusses how both teams would protect the people who spoke up.
+    verification:
+      - With five of six submissions complete, check each pacing option. The sixth team still voting must never count as submitted. A participant reconnecting after closure cannot change the earlier vote.
+      - Exercise all nine combinations of the three initial and three final positions. Each final position selects its own consequence and preserves the earlier reasoning.
+      - Verify that a missing initial response still allows a final response and that a missing final response never selects a default outcome.
+      - Confirm that a team can review only its own outcome before the professor begins the shared discussion.
+      - Confirm that the source facts and hypothetical outcomes stay distinguishable in the participant, projector and professor views.
+    prior_reading: If participants have read the whole case, ask them to reconsider the earlier evidence instead of presenting page 3 as a surprise.
+
+proposed_architecture:
+  baseline: The original workspace contains a six-page case PDF. The hub, custom Rapt application and reporting services need to be built.
+  boundary: Keep identity, membership, live session controls, accepted decisions and course reporting in CaSim. Each case supplies its own screens and rules through a versioned interface.
+  example_session:
+    - The professor opens Business Ethics, selects Rapt, chooses team mode, majority voting and timed rounds, and previews the class view.
+    - The hub verifies the teaching assignment and pins the case release and session teams. A student enters through the hub and receives access to one team.
+    - Rapt supplies a bid briefing and validates the team's proposed answer. The hub collects approvals and records the decision when four of six members agree.
+    - At the first deadline CaSim closes the prompt and asks Rapt to release Tanya's report. Earlier answers stay locked.
+    - Rapt maps each final decision to a hypothetical outcome. The hub stores a reportable copy, and the professor previews and releases a comparison.
+    - After class the professor opens the course report. A later case update can change future sessions without rewriting this one.
+  deployment:
+    hub: One web application with a server API, a relational database and a worker for timers, reliable delivery and exports.
+    spoke: Each developer ships a web interface and server for one case. Each case owns its private scenario data and a separately managed deployment.
+    isolation: Each service accesses only its own storage. Share identifiers and permitted results over the API. A case receives only the context needed for its sessions.
+    reference_stack: >-
+      A practical starting point is TypeScript and React for browser screens, a Node.js API and PostgreSQL for the hub.
+      Rapt can use the same tools. Other cases may choose different languages. Treat the API and its tests as the compatibility boundary.
+    live_updates: Persist changes before notifying participants. Use server-sent events for updates and ordinary HTTPS requests for actions. Refresh from the current authorised state on reconnect or fall back to polling.
+    plain_text_map: |-
+      Administrator     Professor      Student
+            |               |              |
+            +---------------+--------------+
+                            |
+                      CaSim hub --------> Released class view
+                      /       |
+              Hub records     | Shared API
+                      +-------+--------+
+                      |                |
+                  Rapt app       Future case app
+                      |                |
+                 Rapt storage     Case storage
+    diagram_mermaid: |-
+      flowchart LR
+        A[Administrator] -->|Users and courses| H[CaSim hub]
+        P[Professor] -->|Session controls| H
+        S[Student] -->|Join course| H
+        H -->|Released results| V[Class display]
+        H -->|Records| D[(Hub database)]
+        H <-->|Shared API| R[Rapt app]
+        H <-->|Shared API| N[Future case app]
+        R -->|Private state| RD[(Rapt storage)]
+        N -->|Private state| ND[(Case storage)]
+
+proposed_integration:
+  purpose: A new case developer should be able to connect an application using the same steps as the first case.
+  registration_example:
+    case_id: rapt-flight-systems
+    title: Rapt Flight Systems
+    app_version: "1.0.0"
+    interface_version: "1"
+    launch_url: https://rapt.example.org/releases/1.0.0/launch
+    api_base_url: https://rapt.example.org/releases/1.0.0/api/v1
+    service_identity: rapt-release-1
+    supported_modes: [demonstration, individual, team]
+    supported_pacing: [manual, automatic, timed, independent]
+    supported_team_methods: [representative, majority, unanimous, any_member]
+    capabilities: [management_roles, staged_evidence, written_decisions, branching_consequences, discussion]
+    scoring_enabled: false
+  registration_notes:
+    - The example.org addresses and service identity illustrate the required fields. Replace them with the approved endpoints of the deployed release. Keep credentials outside the registration record.
+    - The administrator enters a trusted release endpoint. Check the returned manifest, service identity, required modes, health and test launch before activation. Show each failed check separately.
+    - An immutable release combines case ID, app version, API version and version-specific endpoints. Changing code or content requires a new release. Retain every release needed by an open session.
+  reporting_contract:
+    hub_records: Preserve the course, session, pinned case release, original group membership, prompt instance, released evidence reference, response status, accepted answer and timing.
+    case_supplies: Supply the display labels, permitted evidence summary, consequence, optional score, metric definitions and any decision pairs suitable for comparison.
+    persistence: Keep the reportable values and labels used at the time. A retired case app, later team change or edited display label must not change earlier results.
+    reconciliation: Use the accepted decision identifier to associate results. Ignore repeated deliveries. Mark a delayed result as pending and retry without rerunning the team's decision.
+    verification: Reopen a past report while the case is offline. Validate the same counts, labels, version and outcomes. Confirm that an unassigned professor cannot retrieve it.
+  team_decision_contract:
+    case_to_hub: Identify the prompt occurrence, permitted choices and required fields. Validate each complete proposal against the current case stage.
+    hub: Apply the session's submission method, verify membership and record the final response or a missing response at closure.
+    hub_to_case: Supply the session, team, prompt occurrence, decision identifier and accepted response. For a missing response, send only its status and identifying context.
+    case_effect: Apply the branch, score or consequence once per accepted decision identifier. For a missing response, use the case's stated way to rejoin the discussion.
+    verification: Exercise one team decision in all four submission methods. No draft, vote or duplicate delivery can trigger a second case outcome.
+  dashboard_contract:
+    ownership: The hub checks the live session, pacing and release conditions. Each case defines valid transitions and shared checkpoints. Both sets of rules must allow the transition.
+    triggers:
+      professor: Verify the course assignment, session state and permitted teaching action. Warn about incomplete responses before manual closure.
+      system: Verify the selected pacing rule, stage, expected responses or deadline and session revision. A system event can only release a transition explicitly allowed by the case.
+      participant: In independent mode a final decision can advance the participant's path up to a shared checkpoint. Other teams remain on their own paths.
+    example_case_action:
+      action_id: reveal_tanya_report
+      label: Reveal Tanya's report
+      manual_actor: session_professor
+      allowed_system_triggers: [all_initial_responses_final_in_automatic_mode, first_round_expired_in_timed_mode]
+      audience: entire_session
+      requires_session_state: live
+      requires_case_stage: initial_advice
+      effect_preview: Close initial advice and release the report to the class.
+      confirmation_if_incomplete_on_manual_close: true
+    exchange:
+      - The case app supplies the stage label, permitted actions and current case revision. The hub calculates counts from the session roster and final responses.
+      - The dashboard sends the selected action with the session ID, expected session and case revisions, a unique request ID and any required confirmation.
+      - Check the actor and both revisions before advancing. Reject progression from a paused, ended or outdated view. Hub controls such as Resume have separate state rules.
+      - Record the outcome once and update the dashboard and each permitted participant view. Repeating the same request returns its recorded outcome.
+    recovery: If the outcome is uncertain, fetch the current state before retrying. Disable progression until the hub and case agree on the current session status.
+  onboarding:
+    - owner: Case developer
+      action: Implement the case screens, validate the simulation rules and supply registration details and tests for each mode.
+    - owner: Hub
+      action: Check the case identifier, version, approved launch target, compatible interface and declared participation modes before activation.
+    - owner: Integration tester
+      action: Launch in a test course, exercise all three modes, reconnect midway, complete the discussion and return to the course.
+    - owner: Administrator
+      action: Activate the verified release for course assignment. Keep the pinned version available for every open session and pending delivery.
+  example_launch:
+    scenario: A professor starts Rapt Flight Systems in team mode. A member of Team A opens the session.
+    hub_supplies:
+      - The verified course, session, case identifier and release.
+      - The person's course role and participation mode.
+      - The participant reference and assigned team for this session.
+    case_uses:
+      - Load Team A's current decision and permitted evidence for this session.
+      - Apply Rapt's decision rules and preserve the team's previous recommendation.
+    access_rule: Derive the course, role and team from verified membership. Reject attempts to switch teams by editing a link.
+  failure_scenarios:
+    - trigger: A submission arrives while the professor pauses the session.
+      response: Keep submissions accepted before the pause. Reject further submissions and evidence reveals until resume. Preserve unsubmitted work as a draft.
+      verify: Resuming shows each accepted answer once. A draft can be submitted only if its original prompt is still open.
+    - trigger: A new application claims the case identifier already assigned to Rapt Flight Systems.
+      response: Reject the duplicate. Only an explicit release of the existing case can add a version to that record.
+      verify: The professor can still launch Rapt and Team A can resume its existing session.
+    - trigger: The new application cannot open in team mode or uses an incompatible interface.
+      response: Keep the release inactive and explain the failed check to the person registering it.
+      verify: No course can start the failed release. Other cases remain available.
+    - trigger: A registered case becomes unavailable during a class.
+      response: Preserve the session, explain which case is unavailable and offer retry or return to the course.
+      verify: A retry after recovery restores the last accepted decision without creating a duplicate.
+    - trigger: The case is offline when a timer expires.
+      response: Close the prompt at the hub deadline, mark outstanding answers missing and display a recovery message. Start the next timer only when the case confirms the new evidence is ready.
+      verify: Participants receive the full next round after recovery. No late vote is counted in the closed round.
+    - trigger: The case applied a decision but its acknowledgement was lost. A new case release is activated.
+      response: Reconnect and retry the same event against the original session release. Return the existing outcome on duplicate delivery.
+      verify: Exactly one decision, consequence and set of metrics appear. After reconciliation, take the original release offline and reopen the historical report.
+
+proposed_api:
+  format: HTTPS and JSON under /api/v1. Paths below are relative to the receiving service's versioned base URL. Use opaque identifiers and UTC timestamps.
+  documentation: Publish separate OpenAPI descriptions for hub and case operations, versioned example payloads and conformance tests during implementation.
+  access:
+    user: Sign in once at the hub. Verify current account, course role, session assignment and team on each protected request. Apply the same checks to downloads and live updates.
+    service: Use authenticated service connections with a distinct identity for each approved case release. Bind every call to the expected case, release and session. Separate server credentials from browser sessions.
+    launch:
+      - The hub checks the selected course, case assignment and participant, then generates a short-lived, single-use code for the pinned launch URL and intended view.
+      - Send the code in a browser form POST to that URL. The case server exchanges it once at the hub, using its own service identity. Reject expired, replayed or mismatched codes.
+      - Return a session-scoped reference, opaque respondent ID, mode, role, permitted actions and a hub return path. Keep email, full roster and staff privileges outside the participant launch.
+      - The case server creates a local session and mediates browser requests. It rechecks the hub's current permissions before serving protected state or submitting work. Close subscriptions when access ends.
+      - A class display receives a projection-only view. A professor can keep the private control panel open while projecting the released class view.
+  request_rules:
+    writes: Use a unique request ID for retried commands and the expected revision for changes to a session, proposal or teaching stage. Repeating the same request returns its first result. Reject reuse with different content.
+    responses: Return the resource ID, state and revision. Include the hub clock and round deadline in live state. Return a correlation ID and a plain explanation on failure.
+    errors:
+      "400": Missing or malformed request fields.
+      "401": Authentication expired or the launch code is invalid.
+      "403": The caller lacks permission for this course, team, release or action.
+      "409": The stage, vote, release or revision changed. Reload the current state before a new action.
+      "422": The case rejected a decision or registration. Identify the fields to correct.
+      "503": A dependent service is unavailable. Preserve drafts and display recovery status.
+  hub_operations:
+    administration:
+      - "POST /users and POST /courses create accounts and courses. PUT /courses/{course_id}/professors/{user_id} assigns a professor."
+      - "POST /courses/{course_id}/imports previews an enrolment or team workbook. POST /imports/{import_id}/confirm applies the reviewed changes once."
+      - "POST /courses/{course_id}/invitations creates a personal or shared invitation. POST /invitations/accept verifies membership eligibility and joins the course."
+      - "PUT /courses/{course_id}/teams saves course groups. PUT /sessions/{session_id}/teams stores the reviewed session allocation."
+      - "PUT /courses/{course_id}/students/{user_id} adds a known student. DELETE on the membership removes course access. PUT /sessions/{session_id}/my-team selects a team when authorised."
+      - "POST /case-releases registers an immutable release. POST /case-releases/{release_id}/verify checks the contract. POST /case-releases/{release_id}/activate makes it selectable."
+      - "PUT /courses/{course_id}/cases/{case_id} selects a registered case for a course. DELETE on that assignment stops new launches from it."
+    classroom:
+      - "POST /courses/{course_id}/sessions pins a release and stores the chosen settings. POST /sessions/{session_id}/launch creates a launch for the authorised view."
+      - "POST /launches/exchange accepts the single-use code from the case server. GET /sessions/{session_id}/context returns only the current caller's authorised state."
+      - "GET /sessions/{session_id}/updates provides a filtered live stream. After a gap, reload context before applying further changes."
+      - "POST /sessions/{session_id}/actions handles start, pause, resume, end, timer changes and permitted case actions. It checks the session revision and trigger."
+      - "POST /sessions/{session_id}/proposals records a validated draft version. PUT /proposals/{proposal_id}/vote records one member's support for that version."
+      - "POST /sessions/{session_id}/decisions confirms a direct, representative or any-member decision. Majority and unanimous decisions are finalised by the hub when their threshold is met."
+      - "POST /sessions/{session_id}/comparisons releases, replaces or hides a professor-approved comparison. GET /sessions/{session_id}/projection returns only the released view."
+    reporting:
+      - "GET /courses/{course_id}/reports filters by session, release, case, mode and date. GET /sessions/{session_id}/history supplies the permitted timeline."
+      - "POST /courses/{course_id}/exports creates a report snapshot and returns an export ID. GET /exports/{export_id} checks access and returns status or the finished file."
+  case_operations:
+    - "GET /manifest returns the registration fields and supported interface. GET /health reports readiness and the exact release identity."
+    - "POST /sessions initialises a run once from the authorised session and returns the initial stage, prompt definition, action list and case revision."
+    - "GET /sessions/{session_id}/controls supplies labels, availability, intended audience and effect previews for permitted teaching actions."
+    - "POST /sessions/{session_id}/validate checks the current prompt and complete answer without scoring, advancing or recording a consequence."
+    - "POST /sessions/{session_id}/events applies an ordered event once and returns its recorded receipt, case revision and any reportable outcome or next-stage descriptor."
+    - "GET /sessions/{session_id}/receipts/{event_id} retrieves a result after an interrupted exchange. Missing events can be retried against the same release."
+  delivery:
+    authority: The hub is the sole writer of final decisions and release permissions. A case may calculate a consequence immediately but can display it only when the hub authorises release for that respondent.
+    commit: Save an accepted decision or transition and its outbound event together in a single database transaction. Mark its delivery pending until acknowledged.
+    order: Give each event a stable ID and an increasing session sequence. Process events in order. On a gap return the expected sequence so the worker can replay missing events.
+    retry: Save the case effect and receipt together. A retry of an applied event returns the saved receipt. Flag contradictory results and stop the affected transition for review.
+    recovery: Retry transient delivery failures with increasing delays. Reconcile unresolved receipts against the original release. Late results may complete history without reopening voting or altering an existing export.
+    consistency: Only open the next stage after the required case acknowledgement. Respect a pause or end received during delivery. Never reveal private outcomes through the class event stream.
+    event_types:
+      session.started: Initialise live activity for the already prepared run and its assigned respondents.
+      decision.accepted: Apply one final response and return the permitted reporting fields. Hold any content whose release condition has not been met.
+      prompt.closed: Seal the given prompt and record missing respondents. Leave their choices empty.
+      stage.released: Apply the approved case action for its audience. Return the next stage, evidence reference, permitted actions and any new prompt definitions.
+      session.paused: Hold case progression and block further input until resumption.
+      session.resumed: Continue from the stored state under the current hub deadline.
+      session.ended: Close participant input. Permit outstanding decisions to be reconciled before retirement.
+  example_exchange:
+    purpose: Illustrative excerpt from a team session. The hub supplies authenticated context separately. The final event follows a successful team vote.
+    session_request:
+      case_id: rapt-flight-systems
+      participation: team
+      submission_method: majority
+      pacing: timed
+      round_seconds: {initial_advice: 300, revised_advice: 420}
+    decision_event:
+      event_id: evt_018
+      type: decision.accepted
+      sequence: 18
+      session_id: ses_001
+      case_id: rapt-flight-systems
+      app_version: "1.0.0"
+      decision_id: dec_029
+      respondent_id: team_04
+      prompt_instance: revised_advice_01
+      response:
+        bid_position: pause_for_review
+        explanation: The markings call into question which comparisons the bid team can support.
+        safeguards: Restrict access to the documents and give employees a confidential way to raise concerns.
+    case_receipt:
+      event_id: evt_018
+      sequence: 18
+      decision_id: dec_029
+      case_revision: 12
+      outcome_key: pause_for_review
+      release_state: held
+      score: null
+      reportable_metrics:
+        - {key: final_bid_position, type: category, value: pause_for_review, definition_version: "1"}
+    expected_result: Store the reportable receipt privately. Release this team's follow-up at the second deadline. Class comparisons still require the professor's explicit action.
+
+proposed_data_model:
+  conventions:
+    - Each record has a stable ID and creation time. Fields ending in _id reference an existing record in the owning service or an opaque reference issued by its partner.
+    - Keep one source of truth per field. The hub owns membership and finalisation. The case owns simulation rules, private material and computation.
+    - Keep the session's original participants, teams, prompts and labels for historical interpretation. Check current permissions before exposing any of those records.
+  hub:
+    accounts_and_courses:
+      user: [id, identity_subject, verified_email, display_name, status, platform_role]
+      course: [id, code, title, term, section, status]
+      membership: [id, course_id, user_id, course_role, status, joined_at, ended_at]
+      invitation: [id, course_id, invited_email, type, verifier, expires_at, revoked_at, created_by]
+      roster_import: [id, course_id, target_session_id, kind, preview_revision, row_results, confirmed_by, status]
+      rule: A user can belong to many courses. Enforce one active membership per user, course and course role. Administrative privilege is separate from course membership.
+    catalogue:
+      case_app: [id, title, subject, active_release_id, status]
+      release: [id, case_id, app_version, interface_version, launch_url, api_base_url, service_identity, capabilities, verification_status, availability]
+      course_case: [id, course_id, case_id, assigned_by, status]
+      rule: Make case IDs unique and each app version unique within a case. A course may have many cases and a case may be assigned to many courses.
+    sessions:
+      session: [id, course_case_id, release_id, professor_id, participation, submission_method, pacing, settings, status, revision, starts_at, ends_at]
+      course_team: [id, course_id, name, capacity]
+      course_team_member: [course_team_id, membership_id]
+      respondent: [id, session_id, kind, source_team_id, label_at_launch, representative_id]
+      participant: [id, session_id, membership_id, respondent_id, admitted_at, left_at, first_joined_at]
+      prompt_instance: [id, session_id, case_stage, occurrence, comparison_key, evidence_version, prompt_snapshot, state, opens_at, deadline, remaining_seconds, closed_at]
+      eligibility: [prompt_instance_id, respondent_id, eligible_participant_ids, opened_at, status]
+      rule: >-
+        Create one class respondent for a demonstration, one per student for individual work or one per team for team work.
+        A temporary team has no source team. Match all respondent and prompt references to the same session.
+        Distinguish repeated visits to a stage by occurrence. Independent paths can have different active prompts.
+    decisions:
+      proposal: [id, prompt_instance_id, respondent_id, author_id, version, response, validation_status]
+      ballot: [prompt_instance_id, respondent_id, participant_id, proposal_id, proposal_version, cast_at]
+      decision: [id, prompt_instance_id, respondent_id, status, response_snapshot, accepted_at, elapsed_seconds, submission_method]
+      outcome: [decision_id, event_id, release_id, delivery_status, consequence_snapshot, score, metrics, visible_at]
+      rule: >-
+        Enforce one current ballot per eligible voter per prompt and one terminal decision record per prompt and respondent.
+        A missing decision has no answer or outcome. A pending delivery has an accepted decision. A score of zero differs from an absent score.
+    delivery_and_reporting:
+      session_event: [id, session_id, sequence, event_type, actor_id, request_id, revision, occurred_at, payload, delivery_status, attempts]
+      comparison_release: [id, session_id, selected_decisions, audience, visibility, approved_fields, approved_by, released_at, hidden_at]
+      export: [id, course_id, requested_by, filters, visibility, snapshot_revision, format, status, expires_at]
+      audit_entry: [id, actor_id, action, resource_type, resource_id, occurred_at, result, correlation_id]
+      rule: Enforce unique sequence per session and one result per delivery event. Preserve earlier report snapshots when delayed results arrive.
+  spoke:
+    scenario_release: [case_id, app_version, materials, roles, decision_rules, transitions, metric_definitions, facilitator_notes]
+    run: [session_id, app_version, case_revision, last_sequence, stage_state]
+    respondent_state: [session_id, respondent_id, branch, private_state, released_evidence]
+    receipt: [event_id, session_id, sequence, decision_id, result, processed_at]
+    rule: One durable receipt per event ID. Keep instructor material and unreleased paths on the server. Send only the view permitted for the current participant.
+  lifecycle:
+    release: Register as a draft, verify compatibility, activate for new sessions and retire after all dependent sessions and pending deliveries have finished.
+    session: Ready sessions can start. Live sessions can pause or end. Paused sessions can resume or end. Ended sessions are read-only. A replay creates a new session.
+    decision: A prompt opens for designated respondents. Drafts and votes can change until acceptance or closure. Closing an unanswered prompt records a missing decision.
+
+proposed_quality_targets:
+  interpretation: These are suggested pilot checks for the build team. They are not measurements from a running application.
+  checks:
+    - id: Q-01
+      area: Live classroom performance
+      test: In a test course with 100 simultaneous students, submit a round over ten seconds. Aim for 95 percent of accepted responses to appear on the professor dashboard within two seconds of acceptance.
+    - id: Q-02
+      area: Reliability
+      test: Interrupt a case server, retry a delivery, restart the timer worker and reconnect during a pause. Preserve each committed response and apply each consequence once.
+    - id: Q-03
+      area: Access boundaries
+      test: Exercise two courses, two teams and both views of the same session. Test direct links, exports, role changes, revoked invitations and stale connections. Verify no cross-course or unreleased data is returned.
+    - id: Q-04
+      area: Classroom usability
+      test: Complete enrolment and a Rapt decision on a phone. Run a session with a keyboard, readable focus indicators, labelled controls and text alternatives for charts and status colours. Inspect the projected view at classroom distance.
+    - id: Q-05
+      area: Operational recovery
+      test: Restore a test backup, reconcile pending events and compare session and report totals. Verify that logs link an action to its result without including credentials, individual votes or private written answers.
+    - id: Q-06
+      area: Data handling
+      test: Apply the institution's configured retention rules to imports, ballots, outcomes and exports. Confirm expiry removes access to temporary files. Test with synthetic student records before using real rosters.
+    - id: Q-07
+      area: Release compatibility
+      test: Run contract tests against the candidate endpoint, including unsupported interface versions, duplicate IDs, missing modes, service failure and status recovery. A failed release must remain unavailable to classes.
+
+implementation_plan:
+  approach: >-
+    Test the connection between two independently deployed services first. Then deliver a complete
+    professor-led Rapt demonstration before adding student and team participation. A separate test
+    application proves that the hub can support a second case without a special integration.
+  phases:
+    - id: P1
+      title: Prove the hub can register and reach an independent case
+      depends_on: []
+      requirements: [PR-03, PR-12, PR-48]
+      work:
+        - Establish separate build, configuration and release processes for the hub and Rapt. Use isolated development and test environments.
+        - Define the shared interface, test credentials, example requests and compatibility checks. Give Rapt its own endpoint, release ID and health check.
+        - Create a controlled first administrator account and a registry screen. Verify the test interface and reject a duplicate and an incompatible candidate.
+      exit_test: Register the first Rapt test release and complete a test launch between two services using a synthetic course. Keep this release in testing until the full classroom checks pass.
+    - id: P2
+      title: Set up the administration hub and course boundaries
+      depends_on: [P1]
+      requirements: [PR-01, PR-02, PR-20, PR-21, PR-22]
+      work:
+        - Build sign-in, account management, course management, professor assignments and the administrator landing screen.
+        - Provide assigned course views, roster management for existing students and course case selection.
+        - Enforce role checks on the server and record changes to membership, assignments and registered releases.
+      exit_test: Create two courses, assign different professors and select Rapt in both. Confirm the correct access for an administrator, each professor and a student in both courses.
+    - id: P3
+      title: Run Rapt from briefing to discussion on the projector
+      depends_on: [P2]
+      requirements: [PR-05, PR-08, PR-11, PR-14, PR-16, PR-17, PR-18, PR-19, PR-38, PR-49]
+      work:
+        - Prepare the case evidence, management roles, decision prompts, follow-ups and private guide using the Rapt design in this document.
+        - Build the session lifecycle, manual pacing, release-specific launch, custom controls, reliable event delivery and separate projector view.
+        - Record one class path and a private history. Keep source evidence separate from hypothetical developments.
+      exit_test: A professor can run the full exercise with no student accounts. Verify all nine recommendation pairs, the three outcomes, pause and resume, and absence of instructor notes from the class view.
+    - id: P4
+      title: Enrol students and run individual sessions
+      depends_on: [P3]
+      requirements: [PR-06, PR-15, PR-24, PR-25, PR-26]
+      work:
+        - Deliver individual addition, workbook and CSV preview, course links, QR codes and account registration through invitations.
+        - Provide the student course list, session join, individual decisions, private consequences, participation counts and reconnect.
+      exit_test: Run the seven-row roster example. Have two students follow different paths, reconnect and verify each can retrieve only their permitted evidence and outcomes.
+    - id: P5
+      title: Add team formation and collective decisions
+      depends_on: [P4]
+      requirements: [PR-04, PR-07, PR-23, PR-27, PR-28, PR-29, PR-30, PR-31, PR-32, PR-33, PR-34, PR-35, PR-36]
+      work:
+        - Build course and temporary groups with all four allocation methods. Capture each session's membership at launch.
+        - Add proposal review, representative transfer, majority and unanimous voting and any-member confirmation.
+        - Test membership changes, simultaneous submissions, split votes and changes to a proposal after voting starts.
+      exit_test: Run Rapt with the same six teams under each submission rule. Verify the expected decisions, one accepted response per team and no duplicated outcomes after retries.
+    - id: P6
+      title: Coordinate pacing across different decision paths
+      depends_on: [P5]
+      requirements: [PR-09, PR-37, PR-39, PR-40, PR-41]
+      work:
+        - Add automatic, timed and independent pacing alongside manual release. Expose the checkpoint and time remaining on the professor and participant screens.
+        - Handle missing votes, shared evidence, late arrivals, expired deadlines, pauses and recovery after a case outage.
+      exit_test: Exercise all four pacing choices against all four team submission methods. Verify that Tanya's report cannot be opened while initial answers remain editable.
+    - id: P7
+      title: Compare decisions and export course reports
+      depends_on: [P6]
+      requirements: [PR-42, PR-43, PR-44, PR-45, PR-46, PR-47]
+      work:
+        - Build individual and team histories, case metrics, class comparisons, historical filters and report snapshots.
+        - Add named and anonymous previews, explicit release to the class, hiding a comparison and Excel and PDF export.
+      exit_test: Use the six-team example in prd.reporting.proposed_rapt_test. Verify 40 percent changed among matched teams. Inspect both exports and confirm that anonymous views contain no identity mapping.
+    - id: P8
+      title: Verify a second case and rehearse the pilot
+      depends_on: [P7]
+      requirements: [PR-10, PR-13, PR-50]
+      quality_checks: [Q-01, Q-02, Q-03, Q-04, Q-05, Q-06, Q-07]
+      work:
+        - Build a small fictional scored test application using only the public integration contract. Use different screens, choices and metrics from Rapt.
+        - Deploy it independently, register it from the dashboard and run it in the same course. Test one genuine zero score and one missing response.
+        - Run the outage and upgrade rehearsal, restore a test backup and repeat the end-to-end classroom exercise with a professor and test students.
+      exit_test: Compare the hub deployment identifier before and after registration. The second application runs in all three modes without editing Rapt or redeploying the hub. A previous Rapt release resumes correctly and historical reports work after that release is taken offline.
+  deployment_runbook:
+    preparation:
+      - Configure hosts, identity provider, database connections, server credentials, invitation delivery, export storage and backup destinations separately for each environment.
+      - Use versioned migrations and keep the prior service release available. Verify the previous and new service interfaces in the test environment.
+      - Confirm classroom content permissions, the institution's data retention settings, and the people who can administer the first live course before rollout.
+    release:
+      - Deploy the compatible hub API, interface, database changes and background worker. Confirm an administrator can sign in.
+      - Deploy Rapt to its own versioned destination. Register, verify and activate it. Assign it to a pilot course and perform a private demonstration.
+      - For future compatible cases, repeat only the separate case deployment, registration, course assignment and classroom checks.
+    monitoring: Track service readiness, failed launches, event backlog, unresolved results, missed timers, rejected access and failed exports by case release and session.
+    rollback: >-
+      Disable new launches on the faulty release and restore the previous verified default. Keep active sessions
+      bound to their original release. Pause affected sessions if necessary, restore that release, reconcile pending
+      decisions and resume from recorded state. Recheck other courses and reports before enabling new launches.
+  completion_evidence:
+    - A requirement-by-requirement test record links each PR identifier to its acceptance result and any remaining issue.
+    - A recorded pilot walkthrough covers the administrator, professor, student and projected views in the three participation modes.
+    - The shared interface documentation, example release, test results and original hub build identifier demonstrate independent registration.
+    - A named and an anonymous sample report using fictional participants reconcile with the same session data in Excel and PDF.
+    - Setup, recovery and release instructions allow a new developer to run both services and add another case.
+
+handoff:
+  audience: A separate chat that will build CaSim.
+  inputs:
+    specification: case-study-simulation-hub.yml
+    case_source: Documents/Case_5_-_Rapt_Flight_Systems.pdf
+    source_use: Consult the supplied PDF for case fidelity. Pages 1 through 4 cover learner material. Keep the instructor guidance on pages 5 and 6 private.
+  interpretation: >-
+    Preserve the decisions and acceptance criteria. Use the proposed sections as implementation defaults
+    unless a documented constraint requires an equivalent design. The host, vendor, technology choices,
+    sample accounts, timings and illustrative case branches are proposals. No live deployment is implied.
+  implementation_prompt: |-
+    Build CaSim using this YAML as the business and product specification. Read the full document,
+    inspect the workspace and use the supplied Rapt Flight Systems PDF for the first case.
+    Follow implementation_plan in dependency order. Keep the hub and each custom case independently
+    deployable. Use a common versioned API and an administrator-managed registry.
+    Deliver the hub, Rapt application, database migrations, test fixtures, automated acceptance tests,
+    local setup instructions, release runbook and developer guide for adding a case.
+    Test with fictional users. Include all three participation modes, four submission methods,
+    four pacing options, reporting and exports. Preserve the distinction between case evidence
+    and simulated consequences. Keep private notes out of every participant and projector response.
+    Report completed requirement IDs, checks actually run and remaining limitations. Use placeholders
+    for environment-specific values and keep credentials out of source control.
+  future_case_prompt: |-
+    Build a new, independently deployed CaSim case application using the shared API and the supplied case materials.
+    Read the hub's published interface and conformance tests. Define the case roles, evidence, decisions,
+    consequences, pacing checkpoints, controls and reportable metrics. Provide a versioned manifest,
+    test examples, a private professor guide and registration instructions. Demonstrate compatibility
+    without changing the CaSim deployment or another case application.
