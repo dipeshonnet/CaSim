@@ -1,0 +1,38 @@
+# Release and recovery
+
+## Configure each environment
+
+Use separate HTTPS origins, service identities, keys, databases, backups and mail configuration for development, test and pilot. Point the public origins at the TLS termination layer and restrict direct service ports to that layer. Run each SQLite database on a persistent local volume with a single writing process. The hub runs its worker in that process. Each case uses a separate volume.
+
+Use [.env.example](../.env.example) to configure the hub and cases. The hub bootstraps the administrator on an empty database. Keep the release allowlist, account password and relay key in the host’s secret store. A browser receives a single-use launch code through a form POST.
+
+Configure an email relay accepting JSON fields `email`, `code` and `template`, with the template set to `casim_verify_email`. Protect the relay with its own bearer credential and return a JSON acknowledgement. Local mailbox files and demo sign-in support fictional accounts on loopback.
+
+## Deploy and register
+
+```sh
+docker build --target hub --build-arg HUB_BUILD_ID=casim-1.0.0 -t casim-hub:1.0.0 .
+docker build --target rapt -t casim-rapt:1.0.0 .
+docker build --target signal -t casim-signal:1.0.0 .
+```
+
+1. Start the hub against the test volume. Confirm health and administrator sign-in.
+2. Deploy the case image at its versioned origin and configure its service identity on the hub. Register the release as **Testing**. The hub checks identity, version, launch readiness and initialisation in all three participation modes.
+3. Activate it in test and run the three modes, projector and exports. Confirm permission for the adaptation and review the institution’s data-handling requirements before pilot enrolment.
+4. Register and activate the same release in the pilot environment. Assign it to the pilot course and rehearse a demonstration.
+5. To add a later release, update the mounted JSON allowlist at TRUSTED_CASES_FILE and register the endpoint from the dashboard. Replace the file atomically and preserve entries used by pinned releases. This route keeps the hub process and build running while the case deploys independently.
+
+## Monitor, restore and roll back
+
+Use **Operations** to review the hub build, case backlog and recent audit entries. Configure hosting alerts for lost health checks, pending deliveries and export failures. Use response correlation IDs to investigate failed requests.
+
+Deploy new versions at new endpoints. Keep the former endpoint and volume available until its open sessions finish and outstanding events settle. To roll back new launches, reactivate the previous verified version. Pause affected sessions if needed, restore the original pinned deployment and retry delivery from the session dashboard. Verify that each decision advances once and historical counts reconcile.
+
+```sh
+node scripts/backup.mjs .data/local/hub.sqlite ./hub-backup.sqlite
+node scripts/backup.mjs .data/local/rapt.sqlite ./rapt-backup.sqlite
+```
+
+Keep coordinated backups of the hub and case databases. To restore, stop writes, restore each file to a fresh volume and start the original versions in isolation. Reconcile pending events, verify a paused timer and compare report totals before switching traffic.
+
+Export snapshots and import previews expire after 24 hours. Verification codes and login grants have separate expiry periods. Persistent records and backups need an institution-approved retention and deletion procedure.

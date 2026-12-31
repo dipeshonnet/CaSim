@@ -1,0 +1,26 @@
+{
+  "name": "casim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node scripts/local.mjs",
+    "start:hub": "node --env-file-if-exists=.env hub/server.mjs",
+    "start:rapt": "node --env-file-if-exists=.env cases/rapt/server.mjs",
+    "start:signal": "node --env-file-if-exists=.env cases/signal/server.mjs",
+    "test": "node --test --test-isolation=none --test-concurrency=1 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "express": "5.2.1",
+    "pdfkit": "0.17.2",
+    "qrcode": "1.5.4"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
+  }
+}

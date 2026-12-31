@@ -1,0 +1,936 @@
+openapi: 3.1.0
+info:
+  title: CaSim hub
+  version: 1.0.0
+servers:
+  - url: https://hub.example.org/api/v1
+security:
+  - HubSession: []
+paths:
+  /health:
+    get:
+      operationId: getHubHealth
+      security: []
+      responses:
+        '200':
+          description: Hub readiness and build identifier
+        default: { $ref: '#/components/responses/Error' }
+  /home:
+    get:
+      operationId: getWorkspace
+      responses:
+        '200':
+          description: Current user's courses, releases and sessions
+        default: { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Current user
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      operationId: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Sign-out confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /users:
+    post:
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name: { type: string }
+                email: { type: string }
+                password: { type: string }
+                role: { type: string }
+      responses:
+        '201':
+          description: New account
+        default: { $ref: '#/components/responses/Error' }
+  /users/{userId}:
+    parameters:
+      - { in: path, name: userId, required: true, schema: { type: string } }
+    patch:
+      operationId: updateUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                status: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Updated account
+        default: { $ref: '#/components/responses/Error' }
+  /courses:
+    post:
+      operationId: createCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, code, term]
+              properties:
+                title: { type: string }
+                code: { type: string }
+                term: { type: string }
+                section: { type: string }
+      responses:
+        '201':
+          description: New course
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    get:
+      operationId: getCourse
+      responses:
+        '200':
+          description: Authorised course view
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                term: { type: string }
+                archived: { type: boolean }
+      responses:
+        '200':
+          description: Updated course
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/professors/{userId}:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+      - { in: path, name: userId, required: true, schema: { type: string } }
+    put:
+      operationId: assignProfessor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated course
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeProfessor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated course
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/students:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: addStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                name: { type: string }
+                studentNumber: { type: string }
+      responses:
+        '200':
+          description: Membership or personal invitation
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/students/{userId}:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+      - { in: path, name: userId, required: true, schema: { type: string } }
+    put:
+      operationId: reinstateStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Roster change confirmation
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Roster change confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/cases/{caseId}:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+      - { in: path, name: caseId, required: true, schema: { type: string } }
+    put:
+      operationId: selectCourseCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated course
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deselectCourseCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated course
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/invitations:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: createInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                name: { type: string }
+                days: { type: integer }
+      responses:
+        '200':
+          description: Invitation link and QR code
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/invitations/{inviteId}:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+      - { in: path, name: inviteId, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Revocation confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /invitations/info:
+    get:
+      operationId: getInvitation
+      security: []
+      parameters:
+        - { in: query, name: token, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Course title, term and invitation type
+        default: { $ref: '#/components/responses/Error' }
+  /invitations/verify-email:
+    post:
+      operationId: verifyInvitedEmail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email]
+              properties:
+                token: { type: string }
+                email: { type: string }
+      responses:
+        '200':
+          description: Delivery confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /invitations/register:
+    post:
+      operationId: registerStudent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, code, name, password]
+              properties:
+                token: { type: string }
+                email: { type: string }
+                code: { type: string }
+                name: { type: string }
+                password: { type: string }
+      responses:
+        '201':
+          description: New account and enrolled course
+        default: { $ref: '#/components/responses/Error' }
+  /invitations/accept:
+    post:
+      operationId: acceptInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Course membership
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/imports:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: previewImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, content]
+              properties:
+                filename: { type: string }
+                content: { type: string }
+                columns: { type: object }
+                kind: { type: string }
+                sessionId: { type: string }
+      responses:
+        '200':
+          description: Classified spreadsheet rows
+        default: { $ref: '#/components/responses/Error' }
+  /imports/{importId}/confirm:
+    parameters:
+      - { in: path, name: importId, required: true, schema: { type: string } }
+    post:
+      operationId: confirmImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Import result and created invitation links
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/roster-template:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    get:
+      operationId: downloadImportTemplate
+      parameters:
+        - { in: query, name: kind, schema: { type: string } }
+      responses:
+        '200':
+          description: XLSX import template
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/random-teams:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: previewRandomTeams
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                count: { type: integer }
+                capacity: { type: integer }
+                members: { type: array, items: {} }
+      responses:
+        '200':
+          description: Balanced team allocation
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/teams:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    put:
+      operationId: saveCourseTeams
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teams]
+              properties:
+                teams: { type: array, items: {} }
+                selectionOpen: { type: boolean }
+      responses:
+        '200':
+          description: Saved teams
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/my-team:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    put:
+      operationId: chooseCourseTeam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teamId]
+              properties:
+                teamId: { type: string }
+      responses:
+        '200':
+          description: Team selection confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/teams:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    put:
+      operationId: saveSessionTeams
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer }
+                teams: { type: array, items: {} }
+                useCourseTeams: { type: boolean }
+                selectionOpen: { type: boolean }
+      responses:
+        '200':
+          description: Temporary team allocation
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/my-team:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    put:
+      operationId: chooseSessionTeam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teamId]
+              properties:
+                teamId: { type: string }
+      responses:
+        '200':
+          description: Team selection confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /case-endpoints:
+    get:
+      operationId: getTrustedEndpoints
+      responses:
+        '200':
+          description: Allowlisted release identities and addresses
+        default: { $ref: '#/components/responses/Error' }
+  /case-releases:
+    post:
+      operationId: registerRelease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apiBase, identity]
+              properties:
+                apiBase: { type: string }
+                identity: { type: string }
+                upgrade: { type: boolean }
+      responses:
+        '201':
+          description: Compatible release in testing
+        default: { $ref: '#/components/responses/Error' }
+  /case-releases/{releaseId}/verify:
+    parameters:
+      - { in: path, name: releaseId, required: true, schema: { type: string } }
+    post:
+      operationId: verifyRelease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Refreshed verification state
+        default: { $ref: '#/components/responses/Error' }
+  /case-releases/{releaseId}/activate:
+    parameters:
+      - { in: path, name: releaseId, required: true, schema: { type: string } }
+    post:
+      operationId: activateRelease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Active release
+        default: { $ref: '#/components/responses/Error' }
+  /case-releases/{releaseId}/retire:
+    parameters:
+      - { in: path, name: releaseId, required: true, schema: { type: string } }
+    post:
+      operationId: retireRelease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Retired release
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/sessions:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: createClassroomSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caseId, mode, pacing]
+              properties:
+                caseId: { type: string }
+                mode: { enum: [demonstration, individual, team] }
+                pacing: { enum: [manual, automatic, timed, independent] }
+                title: { type: string }
+                method: { enum: [representative, majority, unanimous, any_member] }
+                roundSeconds: { type: integer }
+                roundSecondsByStage: { type: object }
+      responses:
+        '201':
+          description: Ready session pinned to a case release
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/context:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    get:
+      operationId: getSessionContext
+      responses:
+        '200':
+          description: Authorised current stage, revision, deadline and progress
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/projection:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    get:
+      operationId: getProjection
+      responses:
+        '200':
+          description: Released material and any approved comparison
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/guide:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    get:
+      operationId: getFacilitatorGuide
+      responses:
+        '200':
+          description: Private guide for course staff
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/actions:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    post:
+      operationId: applySessionAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, revision, requestId]
+              properties:
+                action: { type: string }
+                revision: { type: integer }
+                requestId: { type: string }
+                caseRevision: { type: integer }
+                confirm: { type: boolean }
+                seconds: { type: integer }
+                studentId: { type: string }
+                respondentId: { type: string }
+      responses:
+        '200':
+          description: Action result or first result on retry
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/proposals:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    post:
+      operationId: saveProposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promptId, requestId, response]
+              properties:
+                promptId: { type: string }
+                requestId: { type: string }
+                response: { type: object }
+                proposalId: { type: string }
+                version: { type: integer }
+      responses:
+        '200':
+          description: Proposal result
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/votes:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    put:
+      operationId: supportProposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promptId, requestId, proposalId, version]
+              properties:
+                promptId: { type: string }
+                requestId: { type: string }
+                proposalId: { type: string }
+                version: { type: integer }
+      responses:
+        '200':
+          description: Vote result with decision ID after reaching the threshold
+        default: { $ref: '#/components/responses/Error' }
+  /proposals/{proposalId}/vote:
+    parameters:
+      - { in: path, name: proposalId, required: true, schema: { type: string } }
+    put:
+      operationId: supportProposalById
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, promptId, requestId, version]
+              properties:
+                sessionId: { type: string }
+                promptId: { type: string }
+                requestId: { type: string }
+                version: { type: integer }
+      responses:
+        '200':
+          description: Vote result with decision ID after reaching the threshold
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/drafts:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    put:
+      operationId: saveTeamDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promptId, requestId, response, version]
+              properties:
+                promptId: { type: string }
+                requestId: { type: string }
+                response: { type: object }
+                version: { type: integer }
+      responses:
+        '200':
+          description: Shared draft saved without finalising the decision
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/decisions:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    post:
+      operationId: submitDecision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promptId, requestId, response, confirm]
+              properties:
+                promptId: { type: string }
+                requestId: { type: string }
+                response: { type: object }
+                confirm: { type: boolean }
+      responses:
+        '200':
+          description: Decision acceptance and stable decision ID
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/launch:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    post:
+      operationId: createLaunch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                view: { enum: [professor, projection, participant] }
+      responses:
+        '200':
+          description: Form POST URL and short-lived single-use code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Launch' }
+        default: { $ref: '#/components/responses/Error' }
+  /launches/exchange:
+    post:
+      operationId: exchangeLaunch
+      security:
+        - ServiceKey: []
+          ReleaseIdentity: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: Opaque grant and session context
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grant' }
+        default: { $ref: '#/components/responses/Error' }
+  /case-context/{sessionId}:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    get:
+      operationId: getMediatedCaseView
+      security:
+        - ServiceKey: []
+          ReleaseIdentity: []
+          LaunchGrant: []
+      responses:
+        '200':
+          description: Authorised session and respondent state
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: applyMediatedCaseDecision
+      security:
+        - ServiceKey: []
+          ReleaseIdentity: []
+          LaunchGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, promptId, requestId]
+              properties:
+                type: { type: string }
+                promptId: { type: string }
+                requestId: { type: string }
+                response: { type: object }
+                proposalId: { type: string }
+                version: { type: integer }
+                confirm: { type: boolean }
+      responses:
+        '200':
+          description: Submission, proposal or vote result
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/comparisons:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    post:
+      operationId: publishComparison
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string }
+                visibility: { enum: [private, anonymous, named] }
+                revision: { type: integer }
+                confirm: { type: boolean }
+                stages: { type: array, items: {} }
+                respondents: { type: array, items: {} }
+                excerpts: { type: array, items: {} }
+                approveExcerpts: { type: boolean }
+      responses:
+        '200':
+          description: Preview, released report or hide confirmation
+        default: { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/history:
+    parameters:
+      - { in: path, name: sessionId, required: true, schema: { type: string } }
+    get:
+      operationId: getSessionHistory
+      responses:
+        '200':
+          description: Private decision history and comparison statistics
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/reports:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    get:
+      operationId: filterCourseReports
+      parameters:
+        - { in: query, name: sessionId, schema: { type: string } }
+        - { in: query, name: caseId, schema: { type: string } }
+        - { in: query, name: version, schema: { type: string } }
+        - { in: query, name: mode, schema: { type: string } }
+        - { in: query, name: from, schema: { type: string } }
+        - { in: query, name: to, schema: { type: string } }
+        - { in: query, name: visibility, schema: { type: string } }
+      responses:
+        '200':
+          description: Filtered grouped reports and case metrics
+        default: { $ref: '#/components/responses/Error' }
+  /courses/{courseId}/exports:
+    parameters:
+      - { in: path, name: courseId, required: true, schema: { type: string } }
+    post:
+      operationId: createReportSnapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filters: { type: object }
+                visibility: { enum: [private, anonymous, named] }
+      responses:
+        '201':
+          description: Export ID and frozen preview
+        default: { $ref: '#/components/responses/Error' }
+  /exports/{exportId}:
+    parameters:
+      - { in: path, name: exportId, required: true, schema: { type: string } }
+    get:
+      operationId: downloadReportSnapshot
+      parameters:
+        - { in: query, name: format, schema: { type: string } }
+      responses:
+        '200':
+          description: Snapshot JSON, XLSX workbook or PDF document
+        default: { $ref: '#/components/responses/Error' }
+  /operations:
+    get:
+      operationId: getOperations
+      responses:
+        '200':
+          description: Hub build, event failures and latest audit entries
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    HubSession: { type: apiKey, in: cookie, name: casim_hub }
+    ServiceKey: { type: http, scheme: bearer }
+    ReleaseIdentity: { type: apiKey, in: header, name: X-Case-Identity }
+    LaunchGrant: { type: apiKey, in: header, name: X-Launch-Grant }
+  responses:
+    Error:
+      description: Request failed with a plain explanation and correlation ID
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              correlationId: { type: string }
+  schemas:
+    Launch:
+      type: object
+      required: [url, code]
+      properties:
+        url: { type: string, format: uri }
+        code: { type: string }
+    Grant:
+      type: object
+      required: [grant, sessionId, mode, view]
+      properties:
+        grant: { type: string }
+        sessionId: { type: string }
+        respondentId: { type: string }
+        mode: { enum: [demonstration, individual, team] }
+        view: { enum: [professor, projection, participant] }

@@ -1,0 +1,280 @@
+openapi: 3.1.0
+info:
+  title: CaSim case service
+  version: 1.0.0
+servers:
+  - url: https://case.example.org/releases/1.0.0/api/v1
+security:
+  - ServiceKey: []
+    ReleaseIdentity: []
+paths:
+  /manifest:
+    get:
+      operationId: getManifest
+      responses:
+        '200':
+          description: Immutable manifest for the release
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Manifest' }
+  /health:
+    get:
+      operationId: caseHealth
+      responses:
+        '200':
+          description: Readiness and release identity
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ready, identity, version]
+                properties:
+                  ready: { type: boolean }
+                  identity: { type: string }
+                  version: { type: string }
+  /sessions:
+    post:
+      operationId: initialiseCaseRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, mode]
+              properties:
+                sessionId: { type: string }
+                mode: { enum: [demonstration, individual, team] }
+                test: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Initial stage and case revision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StageReceipt' }
+  /sessions/{sessionId}/controls:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: getPrivateControls
+      responses:
+        '200':
+          description: Current stage, case revision and private facilitator guide
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StageReceipt'
+                  - type: object
+                    properties:
+                      guide: { type: array, items: { type: string } }
+  /sessions/{sessionId}/validate:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: validateCaseResponse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stage, response]
+              properties:
+                stage: { type: string }
+                response: { $ref: '#/components/schemas/Answer' }
+      responses:
+        '200':
+          description: Normalised response including choice label
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  response: { $ref: '#/components/schemas/Answer' }
+        '409': { description: Stage or run state changed }
+        '422': { description: Missing or invalid decision fields }
+  /sessions/{sessionId}/events:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: deliverCaseEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Event' }
+      responses:
+        '200':
+          description: New or previously recorded receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '409': { description: Sequence gap or conflicting event }
+  /sessions/{sessionId}/receipts/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - { name: eventId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getCaseReceipt
+      responses:
+        '200':
+          description: Persisted receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '404': { description: Event has no recorded receipt }
+components:
+  securitySchemes:
+    ServiceKey: { type: http, scheme: bearer }
+    ReleaseIdentity: { type: apiKey, in: header, name: X-Case-Identity }
+  parameters:
+    SessionId: { name: sessionId, in: path, required: true, schema: { type: string } }
+  schemas:
+    Manifest:
+      type: object
+      required: [caseId, title, subject, description, version, interfaceVersion, identity, launchUrl, apiBase, modes, pacing, methods, scoring]
+      properties:
+        caseId: { type: string, example: rapt-flight-systems }
+        title: { type: string }
+        subject: { type: string }
+        description: { type: string }
+        version: { type: string, example: '1.0.0' }
+        interfaceVersion: { const: '1' }
+        identity: { type: string }
+        launchUrl: { type: string, format: uri }
+        apiBase: { type: string, format: uri }
+        modes: { type: array, items: { enum: [demonstration, individual, team] } }
+        pacing: { type: array, items: { enum: [manual, automatic, timed, independent] } }
+        methods: { type: array, items: { enum: [representative, majority, unanimous, any_member] } }
+        scoring: { type: boolean }
+        rounds:
+          type: array
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: string }
+              title: { type: string }
+        comparison:
+          type: [object, 'null']
+          properties:
+            first: { type: string }
+            final: { type: string }
+            label: { type: string }
+            version: { type: string }
+    Answer:
+      type: object
+      required: [choice]
+      properties:
+        choice: { type: string }
+        label: { type: string }
+      additionalProperties: { type: string }
+    Stage:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [kind, title, source, text]
+            properties:
+              kind: { type: string }
+              title: { type: string }
+              source: { type: string }
+              text: { type: string }
+        prompt:
+          type: object
+          required: [title, choices, fields]
+          properties:
+            title: { type: string }
+            choices:
+              type: array
+              items:
+                type: object
+                required: [id, label]
+                properties:
+                  id: { type: string }
+                  label: { type: string }
+                  detail: { type: string }
+            fields:
+              type: array
+              items:
+                type: object
+                required: [id, label]
+                properties:
+                  id: { type: string }
+                  label: { type: string }
+                  hint: { type: string }
+        action:
+          type: object
+          required: [id, label, next, effect]
+          properties:
+            id: { type: string }
+            label: { type: string }
+            next: { type: string }
+            effect: { type: string }
+            automatic: { type: boolean }
+            timed: { type: boolean }
+            independent: { type: boolean }
+        discussion: { type: array, items: { type: string } }
+        releaseOutcomes: { type: boolean }
+    StageReceipt:
+      type: object
+      required: [stage, caseRevision]
+      properties:
+        stage: { $ref: '#/components/schemas/Stage' }
+        caseRevision: { type: integer }
+    Event:
+      type: object
+      required: [id, sessionId, sequence, type, payload]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        sequence: { type: integer, minimum: 1 }
+        type: { enum: [session.started, session.paused, session.resumed, session.ended, prompt.closed, decision.accepted, stage.released] }
+        payload:
+          type: object
+          properties:
+            stage: { type: string }
+            promptId: { type: string }
+            decisionId: { type: string }
+            respondentId: { type: string }
+            response: { $ref: '#/components/schemas/Answer' }
+            missing: { type: array, items: { type: string } }
+            action: { type: string }
+    Receipt:
+      type: object
+      required: [id, sessionId, sequence, caseRevision]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        sequence: { type: integer }
+        caseRevision: { type: integer }
+        decisionId: { type: string }
+        stage: { $ref: '#/components/schemas/Stage' }
+        outcome:
+          type: [object, 'null']
+          properties:
+            key: { type: string }
+            label: { type: string }
+            title: { type: string }
+            score: { type: [number, 'null'] }
+            business: { type: string }
+            reputation: { type: string }
+            ethics: { type: string }
+            question: { type: string }
+            metrics:
+              type: array
+              items:
+                type: object
+                required: [key, label, version, value]
+                properties:
+                  key: { type: string }
+                  label: { type: string }
+                  version: { type: string }
+                  unit: { type: string }
+                  value: { type: [string, number, boolean] }
