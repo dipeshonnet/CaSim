@@ -6,4 +6,7 @@ node_modules/
 *.sqlite-*
 .data/
 .cache/
+.dev.vars
+.dev.vars.*
+.wrangler/
 coverage/

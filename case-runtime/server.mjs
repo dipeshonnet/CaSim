@@ -10,8 +10,9 @@ export function createCase(spec, config) {
   const origin = serviceOrigin(config.origin, 'CASE_ORIGIN');
   const hubOrigin = serviceOrigin(config.hubOrigin, 'HUB_ORIGIN', isLoopback(new URL(origin).hostname));
   requireCaseKey(key);
-  const launchPath = `/releases/${version}/launch`;
-  const apiPath = `/releases/${version}/api/v1`;
+  const releasePath = `${config.basePath ?? ''}/releases/${version}`;
+  const launchPath = releasePath + '/launch';
+  const apiPath = releasePath + '/api/v1';
   const manifest = {
     caseId: spec.id, title: spec.title, subject: spec.subject, description: spec.description,
     learningObjective: spec.learningObjective,
@@ -23,14 +24,17 @@ export function createCase(spec, config) {
   const first = spec.stages[0];
   const describe = ({ id, title, evidence, prompt, action, discussion, releaseOutcomes }) =>
     ({ id, title, evidence, prompt, action, discussion, releaseOutcomes });
-  const state = openStore(database, new URL('./migrations/', import.meta.url));
+  const state = config.store ?? openStore(database, new URL('./migrations/', import.meta.url));
   const app = appFor();
-  const pruneBrowserGrants = setInterval(() => {
+  const pruneBrowserGrants = () => {
     for (const browser of state.list('browsers')) if (browser.expires <= Date.now()) state.remove('browsers', browser.id);
-  }, 60_000);
-  pruneBrowserGrants.unref();
+  };
+  const expiry = config.background === false ? undefined : setInterval(pruneBrowserGrants, 60_000);
+  expiry?.unref();
   const browserCookie = `casim_case_${spec.id.replaceAll('-', '_')}_${version.replaceAll('.', '_')}`;
-  app.use('/case-assets', express.static(fileURLToPath(new URL('./public/', import.meta.url))));
+  if (config.serveAssets !== false) {
+    app.use('/case-assets', express.static(fileURLToPath(new URL('./public/', import.meta.url))));
+  }
   app.use(apiPath, (req, _res, next) => {
     requireThat(req.get('x-case-identity') === identity && sameSecret(bearer(req), key), 401, 'Invalid case service credentials.');
     next();
@@ -136,7 +140,7 @@ export function createCase(spec, config) {
   });
   const hub = (path, options = {}) => remote(`${hubOrigin}/api/v1${path}`, {
     ...options, key, headers: { 'X-Case-Identity': identity, ...options.headers },
-  });
+  }, config.fetchService);
   app.post(launchPath, async (req, res) => {
     const context = await hub('/launches/exchange', { method: 'POST', body: { code: req.body.code } });
     const local = secret();
@@ -167,7 +171,7 @@ export function createCase(spec, config) {
   app.get(launchPath + '/:sessionId/:browserId/view', mediate);
   app.post(launchPath + '/:sessionId/:browserId/view', mediate);
   finish(app);
-  return { app, state, manifest, close: () => { clearInterval(pruneBrowserGrants); state.close(); } };
+  return { app, state, manifest, pruneBrowserGrants, close: () => { clearInterval(expiry); state.close(); } };
 }
 
 export function serveCase(spec, defaultPort) {

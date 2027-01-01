@@ -3,6 +3,9 @@
 .data
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.wrangler
 **/.env
 **/.env.*
 *.sqlite

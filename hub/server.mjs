@@ -10,7 +10,6 @@ import { enrolment } from './enrolment.mjs';
 import { sessions } from './sessions.mjs';
 import { courseReport, pdfFor, reportSession, workbookFor } from './reports.mjs';
 
-const publicFiles = fileURLToPath(new URL('./public/', import.meta.url));
 const userView = ({ id, name, email, role, status, created }) => ({ id, name, email, role, status, created });
 const releaseView = ({ created, ...release }) => ({ ...release, created });
 const roles = ['administrator', 'professor', 'student'];
@@ -23,7 +22,9 @@ export async function createHub(config) {
   const local = isLoopback(new URL(origin).hostname);
   const trustedEndpoints = () => trustedCases(typeof trusted === 'function' ? trusted() : trusted, local);
   trustedEndpoints();
-  const db = openStore(database, new URL('./migrations/', import.meta.url));
+  const db = config.store ?? openStore(database, new URL('./migrations/', import.meta.url));
+  const requestService = (url, options) => remote(url, options, config.fetchService);
+  const clientIp = config.clientIp ?? (req => req.ip);
   const app = appFor({ frame: true });
   const audit = (actor, action, resource) => db.set('audit', {
     id: id(), actor: actor?.id ?? null, action, resource, created: now(),
@@ -72,7 +73,7 @@ export async function createHub(config) {
   async function callCase(releaseId, path, options) {
     const release = db.get('releases', releaseId);
     const service = pinnedService(release);
-    return remote(release.apiBase + path, { ...options, key: service.key, headers: { 'X-Case-Identity': release.identity } });
+    return requestService(release.apiBase + path, { ...options, key: service.key, headers: { 'X-Case-Identity': release.identity } });
   }
   const engine = sessions({ db, callCase, courseAccess, audit, clock });
   const { sessionFor, summary } = engine;
@@ -86,7 +87,9 @@ export async function createHub(config) {
     requireJsonWrite(req, origin);
     next();
   }, api);
-  app.use(express.static(publicFiles, { index: 'index.html' }));
+  if (config.serveAssets !== false) {
+    app.use(express.static(fileURLToPath(new URL('./public/', import.meta.url)), { index: 'index.html' }));
+  }
   function rate(key, max, duration) {
     const item = db.get('limits', key);
     const next = item?.expires > clock() ? item : { id: key, count: 0, expires: clock() + duration };
@@ -124,7 +127,7 @@ export async function createHub(config) {
   });
   api.post('/auth/login', async (req, res) => {
     const address = email(req.body.email);
-    rate(`login-ip:${req.ip}`, 150, 5 * 60_000);
+    rate(`login-ip:${clientIp(req)}`, 150, 5 * 60_000);
     rate(`login-user:${digest(address)}`, 10, 5 * 60_000);
     const user = roster.byEmail(address);
     const valid = await verifyPassword(req.body.password, user?.password ?? dummyHash);
@@ -305,7 +308,7 @@ export async function createHub(config) {
     const { invite } = roster.fromToken(req.body.token);
     const address = email(req.body.email);
     requireThat(!invite.email || invite.email === address, 403, 'Use the address on the personal invitation.');
-    rate(`verify-ip:${req.ip}`, 25, hour);
+    rate(`verify-ip:${clientIp(req)}`, 25, hour);
     rate(`verify-user:${digest(address)}`, 4, hour);
     const code = secret();
     const record = db.set('verification', { id: digest(code), email: address, inviteId: invite.id, expires: clock() + 20 * 60_000 });
@@ -437,7 +440,7 @@ export async function createHub(config) {
     const endpoints = trustedEndpoints();
     const trustedRelease = Object.hasOwn(endpoints, identity) && endpoints[identity];
     requireThat(trustedRelease && trustedRelease.apiBase === apiBase, 422, 'Select an approved release endpoint and service identity.');
-    const speak = (path, options) => remote(apiBase + path, { ...options, key: trustedRelease.key, headers: { 'X-Case-Identity': identity } });
+    const speak = (path, options) => requestService(apiBase + path, { ...options, key: trustedRelease.key, headers: { 'X-Case-Identity': identity } });
     const [manifest, health] = await Promise.all([speak('/manifest'), speak('/health')]);
     const supports = (actual, required) => Array.isArray(actual) && required.every(option => actual.includes(option));
     requireThat(manifest.identity === identity && manifest.apiBase === apiBase && manifest.interfaceVersion === '1',
@@ -449,7 +452,7 @@ export async function createHub(config) {
     requireThat(supports(manifest.modes, modes) && supports(manifest.pacing, pacing) && supports(manifest.methods, methods),
       422, 'The release must support all classroom modes, pacing options and submission methods.');
     requireThat(health.ready === true && health.identity === identity && health.version === manifest.version, 422, 'The case health identity or version is incorrect.');
-    const launch = await remote(expectedLaunch);
+    const launch = await requestService(expectedLaunch);
     requireThat(launch.ready === true && launch.identity === identity && launch.version === manifest.version, 422, 'The case launch endpoint is unavailable.');
     for (const mode of modes) {
       const result = await speak('/sessions', { method: 'POST', body: { sessionId: id(), mode, test: true } });
@@ -680,16 +683,17 @@ export async function createHub(config) {
   });
   finish(app);
   let ticking = false;
-  const timer = setInterval(async () => {
+  const tick = async () => {
     if (ticking) return;
     ticking = true;
     try { await engine.tick(); } catch (error) { console.error('Delivery worker error', error.name); }
     finally { ticking = false; }
-  }, config.tickMs ?? 400);
-  const expiry = setInterval(janitor, 60_000);
-  timer.unref();
-  expiry.unref();
-  return { app, db, engine, janitor, close: () => { clearInterval(timer); clearInterval(expiry); db.close(); } };
+  };
+  const timer = config.background === false ? undefined : setInterval(tick, config.tickMs ?? 400);
+  const expiry = config.background === false ? undefined : setInterval(janitor, 60_000);
+  timer?.unref();
+  expiry?.unref();
+  return { app, db, engine, janitor, tick, close: () => { clearInterval(timer); clearInterval(expiry); db.close(); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

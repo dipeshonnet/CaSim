@@ -1,0 +1,153 @@
+import { DurableObject } from 'cloudflare:workers';
+import { httpServerHandler } from 'cloudflare:node';
+import { createServer } from 'node:http';
+import { createHub } from '../hub/server.mjs';
+import { createCase } from '../case-runtime/server.mjs';
+import { rapt } from '../cases/rapt/scenario.mjs';
+import { signal } from '../cases/signal/scenario.mjs';
+import { mailRelay } from '../lib/config.mjs';
+import { remote } from '../lib/http.mjs';
+import caseScript from '../case-runtime/public/case.mjs';
+import caseStyles from '../case-runtime/public/case.css';
+import { durableStore } from './store.mjs';
+
+const cases = [
+  { name: 'rapt', binding: 'RAPT', spec: rapt },
+  { name: 'signal', binding: 'SIGNAL', spec: signal },
+];
+const basePath = name => '/cases/' + name;
+const caseIdentity = spec => spec.id + '@1.0.0';
+const caseKey = (env, binding) => env[binding + '_CASE_KEY'];
+const object = (env, binding) => env[binding].getByName('casim');
+const caseFor = pathname => cases.find(({ name }) => pathname.startsWith(basePath(name) + '/'));
+const minute = 60_000;
+
+function serviceFetch(env, url, options) {
+  const address = new URL(url);
+  if (address.origin !== env.HUB_ORIGIN) return fetch(url, options);
+  const service = caseFor(address.pathname);
+  return object(env, service?.binding ?? 'HUB').fetch(new Request(url, options));
+}
+
+export default {
+  fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    const service = caseFor(pathname);
+    if (service) return object(env, service.binding).fetch(request);
+    if (pathname === '/case-assets/case.mjs' || pathname === '/case-assets/case.css') {
+      const script = pathname.endsWith('.mjs');
+      return new Response(request.method === 'HEAD' ? null : script ? caseScript : caseStyles, {
+        headers: { 'Content-Type': script ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff' },
+      });
+    }
+    return object(env, 'HUB').fetch(request);
+  },
+};
+
+class ApplicationObject extends DurableObject {
+  async wakeAt(timestamp) {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const next = await this.ctx.storage.getAlarm();
+      if (next === null || next > timestamp) await this.ctx.storage.setAlarm(timestamp);
+    });
+  }
+
+  async fetch(request) {
+    const { fetch } = await this.application;
+    const changesData = request.method !== 'GET' && request.method !== 'HEAD';
+    if (!changesData) return fetch(request);
+    await this.wakeAt(Date.now() + this.recheckAfter);
+    try {
+      return await fetch(request);
+    } finally {
+      await this.wakeAt(Date.now() + this.recheckAfter);
+    }
+  }
+
+  bridge(application) {
+    const server = createServer(application.app);
+    return { ...application, fetch: httpServerHandler(server).fetch };
+  }
+}
+
+export class HubObject extends ApplicationObject {
+  recheckAfter = 400;
+
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.application = ctx.blockConcurrencyWhile(async () => {
+      const generated = Object.fromEntries(cases.map(({ name, binding, spec }) => [caseIdentity(spec), {
+        key: caseKey(env, binding), apiBase: env.HUB_ORIGIN + basePath(name) + '/releases/1.0.0/api/v1',
+      }]));
+      const relay = env.CASIM_MAIL_WEBHOOK ? mailRelay(env.CASIM_MAIL_WEBHOOK, env.CASIM_MAIL_KEY, false) : null;
+      return this.bridge(await createHub({
+        origin: env.HUB_ORIGIN,
+        store: durableStore(ctx.storage, true),
+        trusted: { ...JSON.parse(env.TRUSTED_CASES || '{}'), ...generated },
+        build: env.HUB_BUILD_ID,
+        background: false,
+        serveAssets: false,
+        fetchService: (url, options) => serviceFetch(env, url, options),
+        clientIp: req => req.get('cf-connecting-ip') || req.ip,
+        admin: { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD, name: env.ADMIN_NAME },
+        deliverVerification: relay ? ({ email, code }) => remote(relay.url, {
+          method: 'POST', key: relay.key, body: { email, code, template: 'casim_verify_email' },
+        }) : undefined,
+      }));
+    });
+  }
+
+  async alarm() {
+    const { db, tick, janitor, engine } = await this.application;
+    await this.wakeAt(Date.now() + minute);
+    janitor();
+    await tick();
+    let next = Date.now() + minute;
+    for (const session of db.list('sessions')) {
+      const event = engine.pending(session)[0];
+      const deadline = session.status === 'live' ? session.rounds.at(-1)?.deadline : null;
+      if (event) next = Math.min(next, event.nextAttempt);
+      if (deadline != null && !event && !session.transition) next = Math.min(next, deadline);
+    }
+    await this.wakeAt(Math.max(Date.now() + this.recheckAfter, next));
+  }
+}
+
+class CaseObject extends ApplicationObject {
+  recheckAfter = minute;
+
+  constructor(ctx, env, { name, spec, binding }) {
+    super(ctx, env);
+    this.application = ctx.blockConcurrencyWhile(async () => this.bridge(createCase(spec, {
+      origin: env.HUB_ORIGIN,
+      hubOrigin: env.HUB_ORIGIN,
+      identity: caseIdentity(spec),
+      version: '1.0.0',
+      key: caseKey(env, binding),
+      basePath: basePath(name),
+      store: durableStore(ctx.storage),
+      background: false,
+      serveAssets: false,
+      fetchService: (url, options) => serviceFetch(env, url, options),
+    })));
+  }
+
+  async alarm() {
+    const { state, pruneBrowserGrants } = await this.application;
+    pruneBrowserGrants();
+    const browsers = state.list('browsers');
+    if (browsers.length) {
+      const next = browsers.reduce((earliest, browser) => Math.min(earliest, browser.expires), Infinity);
+      await this.wakeAt(next);
+    }
+  }
+}
+
+export class RaptObject extends CaseObject {
+  constructor(ctx, env) { super(ctx, env, cases[0]); }
+}
+
+export class SignalObject extends CaseObject {
+  constructor(ctx, env) { super(ctx, env, cases[1]); }
+}

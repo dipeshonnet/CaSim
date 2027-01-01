@@ -14,6 +14,20 @@ Configure an email relay accepting JSON fields `email`, `code` and `template`, w
 
 ## Deploy and register
 
+### Cloudflare Workers
+
+`wrangler.jsonc` deploys the hub and both cases to `casim.everydayai.work`. The Worker serves the site and routes the hub, Rapt and Signal Station to separate SQLite-backed Durable Objects. Durable Object alarms run delivery and cleanup. Wrangler's local state and any existing Node.js SQLite files are separate from production data.
+
+Install dependencies with `npm ci`, then authenticate with `npx wrangler@4.177.0 login`. Before the first deployment, supply `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RAPT_CASE_KEY` and `SIGNAL_CASE_KEY` in an ignored secrets file. Generate independent case keys of at least 32 characters. Configure `CASIM_MAIL_WEBHOOK` and `CASIM_MAIL_KEY` in that file to enable email verification, then deploy from the account that owns the hostname.
+
+```sh
+npx wrangler@4.177.0 deploy --secrets-file .dev.vars
+```
+
+Check `/api/v1/health`, sign in, and verify and activate the case releases from **Case navigator**. The built-in allowlist uses `/cases/rapt/releases/1.0.0/api/v1` and `/cases/signal/releases/1.0.0/api/v1` on the custom domain. Treat Durable Object storage as production data when deploying updates and restoring through Cloudflare point-in-time recovery.
+
+### Docker
+
 ```sh
 docker build --target hub --build-arg HUB_BUILD_ID=casim-1.0.0 -t casim-hub:1.0.0 .
 docker build --target rapt -t casim-rapt:1.0.0 .
