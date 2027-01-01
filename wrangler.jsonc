@@ -9,7 +9,13 @@
   "routes": [
     { "pattern": "casim.everydayai.work", "custom_domain": true }
   ],
-  "vars": { "HUB_ORIGIN": "https://casim.everydayai.work" },
+  "vars": {
+    "HUB_ORIGIN": "https://casim.everydayai.work",
+    "CASIM_MAIL_FROM": "invitations@mail.casim.everydayai.work"
+  },
+  "send_email": [
+    { "name": "CASIM_EMAIL", "allowed_sender_addresses": ["invitations@mail.casim.everydayai.work"] }
+  ],
   "assets": { "directory": "./hub/public" },
   "alias": {
     "pdfkit": "./node_modules/pdfkit/js/pdfkit.standalone.js"

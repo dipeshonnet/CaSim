@@ -29,7 +29,7 @@ export async function createHub(config) {
   const audit = (actor, action, resource) => db.set('audit', {
     id: id(), actor: actor?.id ?? null, action, resource, created: now(),
   });
-  const roster = enrolment({ db, origin, audit, clock });
+  const roster = enrolment({ db, origin, audit, clock, invitationQr: config.invitationQr });
   const dummyHash = await passwordHash(secret());
   const credentials = cookieOptions(origin, { maxAge: 8 * hour });
   function authentication(req) {

@@ -4,7 +4,8 @@ import ExcelJS from 'exceljs';
 import QRCode from 'qrcode';
 import { clean, digest, email, id, now, requireThat, secret } from '../lib/http.mjs';
 
-export function enrolment({ db, origin, audit, clock = Date.now }) {
+export function enrolment({ db, origin, audit, clock = Date.now,
+  invitationQr = link => QRCode.toDataURL(link, { width: 220 }) }) {
   const byEmail = address => db.list('users').find(user => user.email === address);
   const studentMembership = (course, userId) => course.students.find(item => item.userId === userId);
   function enrol(course, user, studentNumber, { reinstate = false } = {}) {
@@ -237,7 +238,7 @@ export function enrolment({ db, origin, audit, clock = Date.now }) {
   const publicInvite = invite => ({ id: invite.id, email: invite.email, name: invite.name, expires: invite.expires, revoked: invite.revoked, reconciled: invite.reconciled });
   async function inviteView(result) {
     return { status: result.status, ...(result.invite ? { invite: publicInvite(result.invite) } : {}),
-      link: result.link, qr: result.link ? await QRCode.toDataURL(result.link, { width: 220 }) : undefined };
+      link: result.link, qr: result.link ? await invitationQr(result.link) : undefined };
   }
   return { accept, addStudent, applyRoster, byEmail, enrol, fromToken, fromTeamsImport, groups, invitation, inviteView,
     preview, publicInvite, randomGroups, studentMembership };

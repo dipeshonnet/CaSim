@@ -1,12 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { httpServerHandler } from 'cloudflare:node';
 import { createServer } from 'node:http';
+import QRCode from 'qrcode';
 import { createHub } from '../hub/server.mjs';
 import { createCase } from '../case-runtime/server.mjs';
 import { rapt } from '../cases/rapt/scenario.mjs';
 import { signal } from '../cases/signal/scenario.mjs';
 import { mailRelay } from '../lib/config.mjs';
-import { remote } from '../lib/http.mjs';
+import { remote, requireThat } from '../lib/http.mjs';
 import caseScript from '../case-runtime/public/case.mjs';
 import caseStyles from '../case-runtime/public/case.css';
 import { durableStore } from './store.mjs';
@@ -27,6 +28,34 @@ function serviceFetch(env, url, options) {
   if (address.origin !== env.HUB_ORIGIN) return fetch(url, options);
   const service = caseFor(address.pathname);
   return object(env, service?.binding ?? 'HUB').fetch(new Request(url, options));
+}
+
+function verificationSender(env) {
+  if (env.CASIM_MAIL_WEBHOOK) {
+    const relay = mailRelay(env.CASIM_MAIL_WEBHOOK, env.CASIM_MAIL_KEY, false);
+    return ({ email, code }) => remote(relay.url, {
+      method: 'POST', key: relay.key, body: { email, code, template: 'casim_verify_email' },
+    });
+  }
+  if (!env.CASIM_EMAIL || !env.CASIM_MAIL_FROM) return;
+  return async ({ email, code }) => {
+    try {
+      const { messageId } = await env.CASIM_EMAIL.send({
+        from: { email: env.CASIM_MAIL_FROM, name: 'CaSim' },
+        to: email,
+        subject: 'Your CaSim verification code',
+        text: [
+          'Enter this code on the CaSim invitation page to verify your email address:',
+          code,
+          'This code expires after 20 minutes. If you did not request it, you can ignore this email.',
+        ].join('\n\n'),
+      });
+      console.info('CaSim verification email accepted', messageId);
+    } catch (error) {
+      console.error('CaSim verification email failed', error.code ?? error.name);
+      requireThat(false, 503, 'Email delivery is temporarily unavailable. Ask your instructor for help or try again later.');
+    }
+  };
 }
 
 export default {
@@ -80,7 +109,6 @@ export class HubObject extends ApplicationObject {
       const generated = Object.fromEntries(cases.map(({ name, binding, spec }) => [caseIdentity(spec), {
         key: caseKey(env, binding), apiBase: env.HUB_ORIGIN + basePath(name) + '/releases/1.0.0/api/v1',
       }]));
-      const relay = env.CASIM_MAIL_WEBHOOK ? mailRelay(env.CASIM_MAIL_WEBHOOK, env.CASIM_MAIL_KEY, false) : null;
       return this.bridge(await createHub({
         origin: env.HUB_ORIGIN,
         store: durableStore(ctx.storage, true),
@@ -90,10 +118,10 @@ export class HubObject extends ApplicationObject {
         serveAssets: false,
         fetchService: (url, options) => serviceFetch(env, url, options),
         clientIp: req => req.get('cf-connecting-ip') || req.ip,
+        invitationQr: async link => 'data:image/svg+xml;base64,' +
+          Buffer.from(await QRCode.toString(link, { type: 'svg', width: 220 })).toString('base64'),
         admin: { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD, name: env.ADMIN_NAME },
-        deliverVerification: relay ? ({ email, code }) => remote(relay.url, {
-          method: 'POST', key: relay.key, body: { email, code, template: 'casim_verify_email' },
-        }) : undefined,
+        deliverVerification: verificationSender(env),
       }));
     });
   }
