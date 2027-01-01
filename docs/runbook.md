@@ -6,6 +6,10 @@ Use separate HTTPS origins, service identities, keys, databases, backups and mai
 
 Use [.env.example](../.env.example) to configure the hub and cases. The hub bootstraps the administrator on an empty database. Keep the release allowlist, account password and relay key in the host’s secret store. A browser receives a single-use launch code through a form POST.
 
+Replace every `replace-with-` value before starting the services. Generate a separate random key of at least 32 characters without whitespace for each release. Use the same key in its `CASE_KEY` and matching hub allowlist entry. If a deployment used example values, rotate those keys and change the administrator password in the hub. Editing `ADMIN_PASSWORD` does not update an existing account.
+
+Set `HUB_ORIGIN` and `CASE_ORIGIN` to HTTPS origins without paths, queries or fragments. Configure the public origins before binding containers to `0.0.0.0`. HTTP is supported only for local development on loopback. Setting `CASIM_MAIL_WEBHOOK` requires a separate `CASIM_MAIL_KEY`. Leave both unset for the local mailbox.
+
 Configure an email relay accepting JSON fields `email`, `code` and `template`, with the template set to `casim_verify_email`. Protect the relay with its own bearer credential and return a JSON acknowledgement. Local mailbox files and demo sign-in support fictional accounts on loopback.
 
 ## Deploy and register
@@ -20,7 +24,7 @@ docker build --target signal -t casim-signal:1.0.0 .
 2. Deploy the case image at its versioned origin and configure its service identity on the hub. Register the release as **Testing**. The hub checks identity, version, launch readiness and initialisation in all three participation modes.
 3. Activate it in test and run the three modes, projector and exports. Confirm permission for the adaptation and review the institution’s data-handling requirements before pilot enrolment.
 4. Register and activate the same release in the pilot environment. Assign it to the pilot course and rehearse a demonstration.
-5. To add a later release, update the mounted JSON allowlist at TRUSTED_CASES_FILE and register the endpoint from the dashboard. Replace the file atomically and preserve entries used by pinned releases. This route keeps the hub process and build running while the case deploys independently.
+5. To add a later release, update the mounted JSON allowlist at TRUSTED_CASES_FILE and register the endpoint from the dashboard. Replace the file atomically and preserve entries used by pinned releases. Removing an entry or changing its API address blocks new launches and interrupts access from existing case windows until the original endpoint is approved again.
 
 ## Monitor, restore and roll back
 

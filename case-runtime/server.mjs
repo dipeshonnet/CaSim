@@ -1,15 +1,20 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { appFor, bearer, cookie, cookieOptions, digest, escape, finish, methods, modes, pacing,
-  remote, requireThat, sameSecret, secret } from '../lib/http.mjs';
+  remote, requireJsonWrite, requireThat, sameSecret, secret } from '../lib/http.mjs';
 import { openStore } from '../lib/store.mjs';
+import { isLoopback, listenHost, requireCaseKey, serviceOrigin } from '../lib/config.mjs';
 
 export function createCase(spec, config) {
-  const { origin, hubOrigin, key, identity, version, database } = config;
+  const { key, identity, version, database } = config;
+  const origin = serviceOrigin(config.origin, 'CASE_ORIGIN');
+  const hubOrigin = serviceOrigin(config.hubOrigin, 'HUB_ORIGIN', isLoopback(new URL(origin).hostname));
+  requireCaseKey(key);
   const launchPath = `/releases/${version}/launch`;
   const apiPath = `/releases/${version}/api/v1`;
   const manifest = {
     caseId: spec.id, title: spec.title, subject: spec.subject, description: spec.description,
+    learningObjective: spec.learningObjective,
     version, interfaceVersion: '1', identity, launchUrl: origin + launchPath, apiBase: origin + apiPath,
     modes, pacing, methods, scoring: spec.scoring, comparison: spec.comparison ?? null,
     rounds: spec.stages.filter(stage => stage.prompt).map(({ id, title }) => ({ id, title })),
@@ -95,6 +100,15 @@ export function createCase(spec, config) {
         case 'session.paused': run.status = 'paused'; break;
         case 'session.resumed': run.status = 'live'; break;
         case 'session.ended': run.status = 'ended'; break;
+        case 'session.reopened': {
+          const stage = stages.get(payload.stage);
+          requireThat(run.status !== 'ready' && run.stage === payload.fromStage && stage?.prompt,
+            409, 'The case cannot reopen this round.');
+          run.stage = stage.id;
+          run.status = 'live';
+          receipt.stage = describe(stage);
+          break;
+        }
         case 'prompt.closed':
           requireThat(run.stage === payload.stage, 409, 'Case prompt is stale.');
           break;
@@ -140,6 +154,7 @@ export function createCase(spec, config) {
       <main id="case"><h1>${escape(spec.title)}</h1><p>Opening your session…</p></main><p id="status" role="status"></p></div></body></html>`);
   });
   async function mediate(req, res) {
+    requireJsonWrite(req, origin);
     const token = cookie(req, browserCookie);
     const local = token && state.get('browsers', digest(token));
     requireThat(local?.sessionId === req.params.sessionId && local.browserId === req.params.browserId && local.expires > Date.now(),
@@ -157,13 +172,13 @@ export function createCase(spec, config) {
 
 export function serveCase(spec, defaultPort) {
   const port = Number(process.env.PORT || defaultPort);
-  const origin = process.env.CASE_ORIGIN || `http://localhost:${port}`;
+  const origin = serviceOrigin(process.env.CASE_ORIGIN || `http://localhost:${port}`, 'CASE_ORIGIN');
+  const host = listenHost(origin, process.env.BIND_HOST);
   const version = process.env.CASE_VERSION || '1.0.0';
   const identity = process.env.CASE_IDENTITY || `${spec.id}@${version}`;
   const key = process.env.CASE_KEY;
-  if (!key || key.length < 32) throw new Error('Set a CASE_KEY of at least 32 characters.');
   const config = { origin, version, identity, key, hubOrigin: process.env.HUB_ORIGIN || 'http://localhost:4100',
     database: process.env.CASE_DATABASE || `.data/${spec.id}-${version}.sqlite` };
   const { app } = createCase(spec, config);
-  app.listen(port, process.env.BIND_HOST || '127.0.0.1', () => console.log(`${spec.title} ${version} · ${origin}`));
+  app.listen(port, host, () => console.log(`${spec.title} ${version} · ${origin}`));
 }

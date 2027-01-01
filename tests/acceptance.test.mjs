@@ -169,11 +169,15 @@ test('P1 — independent registry verifies Rapt, rejects duplicates and incompat
   release = await register(primary);
   assert.equal(release.status,'testing');
   assert.equal(release.active,false);
+  assert.equal(release.learningObjective,rapt.learningObjective);
   await register(primary,false,409);
   await register(incompatible,false,422);
   await post(admin,'/case-releases',{ identity:'fake',apiBase:'http://127.0.0.1:9' },422);
   assert.equal((await get(admin,'/home')).releases.length,1);
   await activate(release);
+  const { learningObjective, ...legacyRelease } = hub.db.get('releases',release.id);
+  hub.db.set('releases',legacyRelease);
+  assert.equal((await post(admin,`/case-releases/${release.id}/verify`)).learningObjective,learningObjective);
 });
 test('P2 — two courses, separate professors, shared student and audited access changes', async () => {
   professor = await makeUser('Jordan Lee','professor');
@@ -190,6 +194,7 @@ test('P2 — two courses, separate professors, shared student and audited access
   await put(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   await drop(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   assert.equal((await get(students[0].auth,'/home')).courses.length,1);
+  assert.equal((await get(students[0].auth,'/home')).releases[0].learningObjective,rapt.learningObjective);
   await put(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   assert.equal((await get(students[0].auth,'/home')).courses.length,2);
   assert.equal((await get(professor.auth,'/home')).courses[0].id,course.id);
@@ -200,6 +205,15 @@ test('P2 — two courses, separate professors, shared student and audited access
   assert.deepEqual((await get(other.auth,`/courses/${otherCourse.id}`)).cases,[raptId]);
   await selectCase(course.id,raptId);
   assert.ok((await get(admin,'/operations')).audit.some(item => item.action === 'roster.remove'));
+});
+test('Browser writes require JSON and reject a foreign origin even with an authorization header', async () => {
+  const headers = { Origin:'https://other.example',Authorization:'Bearer fixture' };
+  await http('/auth/logout',{ auth:admin,body:{},headers,expected:403 });
+  await get(admin,'/home',200);
+  await http('/auth/logout',{ auth:admin,body:{},headers:{ 'Content-Type':'text/plain',Authorization:'Bearer fixture' },expected:415 });
+  await get(admin,'/home',200);
+  const login = await http('/auth/login',{ body:{ email:config.admin.email,password },headers:{ Origin:origin } });
+  await http('/auth/logout',{ auth:login.cookie,body:{},headers:{ Origin:origin },expected:200 });
 });
 test('P3 — full demonstration, all nine recommendations, pause/resume, handoff and private guide', async () => {
   for (const firstChoice of options) for (const finalChoice of options) {
@@ -213,6 +227,24 @@ test('P3 — full demonstration, all nine recommendations, pause/resume, handoff
       const teacherCase = await launch(demo,professor.auth,'professor');
       assert.equal(projection.state.audience,'projection');
       assert.equal(teacherCase.state.audience,'professor');
+      const browser = { target:teacherCase.target,auth:teacherCase.cookie };
+      await http('/view',{ ...browser,body:{},headers:{ Origin:origin },expected:403 });
+      await http('/view',{ ...browser,body:{},headers:{ 'Content-Type':'application/x-www-form-urlencoded' },expected:415 });
+      const path = `/sessions/${demo.id}/launch`;
+      const pending = await post(professor.auth,path,{ view:'professor' });
+      const identity = primary.setup.identity;
+      const approved = config.trusted[identity];
+      try {
+        delete config.trusted[identity];
+        await post(professor.auth,path,{ view:'professor' },503);
+        config.trusted[identity] = { ...approved,apiBase:second.manifest.apiBase };
+        await http('/view',{ ...browser,expected:503 });
+        await http('/launches/exchange',{ body:{ code:pending.code },expected:503,
+          headers:{ Authorization:`Bearer ${approved.key}`,'X-Case-Identity':identity } });
+      } finally {
+        config.trusted[identity] = approved;
+      }
+      assert.equal((await http('/view',browser)).result.audience,'professor');
       assert.match((await get(professor.auth,`/sessions/${demo.id}/guide`)).guide[0],/Barry/);
       await get(students[0].auth,`/sessions/${demo.id}/guide`,403);
       await action(demo,'pause');
@@ -450,6 +482,104 @@ test('P6 — four pacing modes across four team submission rules, pause clocks a
     await action(run,'end',{confirm:true});
   }
 });
+test('A professor can reopen an ended round for missing responses after a case outage', async () => {
+  const run = await create('individual','timed');
+  await action(run,'start');
+  const initial = await context(run);
+  const [present,late] = students;
+  const browser = await launch(run,late.auth,'participant');
+  const recorded = await submit(run,pause,present.auth);
+  time += 5_000;
+  await action(run,'pause');
+  time += 10_000;
+  await action(run,'end',{confirm:true});
+  const ended = await context(run);
+  assert.equal(ended.reopenRound.missing,initial.eligible - 1);
+  assert.equal((await context(run,late.auth)).canSubmit,false);
+  const command = { action:'reopen',revision:ended.revision,requestId:id() };
+  const path = `/sessions/${run.id}/actions`;
+  await post(late.auth,path,command,403);
+  await stopServer(primary.server);
+  try {
+    await post(professor.auth,path,command);
+    await post(professor.auth,path,command);
+    const pending = await context(run);
+    assert.equal(pending.status,'ended');
+    assert.equal(pending.reopening,true);
+    assert.equal(pending.pendingEvents,1);
+    assert.equal((await context(run,late.auth)).canSubmit,false);
+  } finally {
+    primary.server = await startServer(primary.app,primary.port);
+  }
+  time += 60_000;
+  await action(run,'retry');
+  const reopened = await context(run);
+  assert.equal(reopened.status,'live');
+  assert.equal(reopened.ended,null);
+  assert.equal(reopened.promptId,initial.promptId);
+  assert.equal(reopened.deadline - time,30_000);
+  assert.equal(reopened.accepted,1);
+  assert.equal(reopened.missing,0);
+  assert.equal((await context(run,present.auth)).canSubmit,false);
+  const lateView = (await http('/view',{target:browser.target,auth:browser.cookie})).result;
+  assert.equal(lateView.canSubmit,true);
+  assert.deepEqual(lateView.ownHistory,[]);
+  time += 2_000;
+  await http('/view',{target:browser.target,auth:browser.cookie,body:{
+    type:'submit',promptId:lateView.promptId,requestId:id(),confirm:true,response:answer(continueBid),
+  }});
+  await waitEvents();
+  const history = await report(run);
+  assert.equal(history.rows.find(row => row.label === late.name).decisions[0].elapsedSeconds,7);
+  assert.equal((await context(run,present.auth)).ownHistory[0].id,recorded.decisionId);
+  assert.equal(history.participation[0].submitted,2);
+  await action(run,'end',{confirm:true});
+});
+
+test('Reopening rolls back unused stages and preserves work in the reopened round', async () => {
+  const run = await create('team','timed','any_member');
+  const [north,south] = [students[0],students[3]];
+  await action(run,'start');
+  const initial = await context(run);
+  const draftPath = `/sessions/${run.id}/drafts`;
+  const draft = { promptId:initial.promptId,requestId:id(),version:0,response:answer(continueBid) };
+  await put(south.auth,draftPath,draft);
+  await submit(run,pause,north.auth);
+  await waitEvents();
+  time += 30_000;
+  await waitEvents();
+  const advanced = await context(run);
+  assert.equal(advanced.stage.id,'revised_advice');
+  assert.equal(advanced.reopenRound.missing,1);
+  await action(run,'reopen');
+  assert.equal((await context(run)).promptId,initial.promptId);
+  assert.equal((await context(run,south.auth)).sharedDraft.response.choice,continueBid);
+  await submit(run,withdraw,south.auth,{promptId:advanced.promptId},409);
+  await action(run,'reveal_tanya_report',{confirm:true});
+  const next = await context(run);
+  assert.notEqual(next.promptId,advanced.promptId);
+  await put(north.auth,draftPath,{ ...draft,promptId:next.promptId,requestId:id() });
+  assert.equal((await context(run)).reopenRound,null);
+  await action(run,'reopen',{},409);
+  await submit(run,pause,north.auth);
+  await waitEvents();
+  await action(run,'show_simulated_outcomes',{confirm:true});
+  await action(run,'open_discussion');
+  const discussion = await context(run);
+  await post(professor.auth,`/sessions/${run.id}/comparisons`,{ action:'release',visibility:'anonymous',revision:discussion.revision });
+  await action(run,'end');
+  await action(run,'reopen');
+  const reopened = await context(run);
+  assert.equal(reopened.status,'live');
+  assert.equal(reopened.promptId,next.promptId);
+  assert.equal(reopened.comparison,undefined);
+  assert.equal((await context(run,south.auth)).canSubmit,true);
+  await submit(run,withdraw,south.auth);
+  await waitEvents();
+  await action(run,'end');
+  assert.equal((await context(run)).reopenRound,null);
+});
+
 test('P7 — six-team 40% comparison and reconciled named/anonymous Excel and PDF snapshots', async () => {
   const teams = students.map((person,index) => ({ name:`Secret Team ${index + 1}`,members:[person.id] }));
   await put(professor.auth,`/courses/${course.id}/teams`,{ teams });
@@ -560,6 +690,8 @@ test('P8 — Signal Station in every mode, zero versus missing, Rapt upgrade/out
   await launch(old,professor.auth,'professor',primary);
   await action(old,'end',{confirm:true});
   assert.equal((await post(admin,`/case-releases/${release.id}/retire`)).status,'retired');
+  assert.equal((await context(old)).reopenRound,null);
+  await action(old,'reopen',{},409);
   const paused = await create('demonstration','timed',undefined,{title:'Timer recovery'});
   await action(paused,'start');
   time += 12_000;

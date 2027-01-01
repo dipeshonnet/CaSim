@@ -3,8 +3,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appFor, bearer, clean, cookie, cookieOptions, digest, email, escape, finish, id, methods, modes,
-  now, pacing, passwordHash, remote, requireThat, sameSecret, secret, verifyPassword } from '../lib/http.mjs';
+  now, pacing, passwordHash, remote, requireJsonWrite, requireThat, sameSecret, secret, verifyPassword } from '../lib/http.mjs';
 import { openStore } from '../lib/store.mjs';
+import { configuredSecret, isLoopback, listenHost, mailRelay, serviceOrigin, trustedCases } from '../lib/config.mjs';
 import { enrolment } from './enrolment.mjs';
 import { sessions } from './sessions.mjs';
 import { courseReport, pdfFor, reportSession, workbookFor } from './reports.mjs';
@@ -17,8 +18,11 @@ const cookieName = 'casim_hub';
 const hour = 3600_000;
 
 export async function createHub(config) {
-  const { origin, trusted = {}, database, clock = Date.now, build = 'casim-1.0.0' } = config;
-  const trustedEndpoints = typeof trusted === 'function' ? trusted : () => trusted;
+  const { trusted = {}, database, clock = Date.now, build = 'casim-1.0.0' } = config;
+  const origin = serviceOrigin(config.origin, 'HUB_ORIGIN');
+  const local = isLoopback(new URL(origin).hostname);
+  const trustedEndpoints = () => trustedCases(typeof trusted === 'function' ? trusted() : trusted, local);
+  trustedEndpoints();
   const db = openStore(database, new URL('./migrations/', import.meta.url));
   const app = appFor({ frame: true });
   const audit = (actor, action, resource) => db.set('audit', {
@@ -58,13 +62,16 @@ export async function createHub(config) {
     const endpoints = trustedEndpoints();
     const approved = identity && Object.hasOwn(endpoints, identity) && endpoints[identity];
     requireThat(approved && sameSecret(bearer(req), approved.key), 401, 'Invalid case service credentials.');
-    return identity;
+    return { identity, endpoints };
+  }
+  function pinnedService(release, endpoints = trustedEndpoints()) {
+    const service = release && Object.hasOwn(endpoints, release.identity) && endpoints[release.identity];
+    requireThat(service && service.apiBase === release.apiBase, 503, 'The pinned case release is unavailable.');
+    return service;
   }
   async function callCase(releaseId, path, options) {
     const release = db.get('releases', releaseId);
-    const endpoints = trustedEndpoints();
-    const service = release && Object.hasOwn(endpoints, release.identity) && endpoints[release.identity];
-    requireThat(release && service?.apiBase === release.apiBase, 503, 'The pinned case release is unavailable.');
+    const service = pinnedService(release);
     return remote(release.apiBase + path, { ...options, key: service.key, headers: { 'X-Case-Identity': release.identity } });
   }
   const engine = sessions({ db, callCase, courseAccess, audit, clock });
@@ -76,10 +83,7 @@ export async function createHub(config) {
     }
   };
   app.use('/api/v1', (req, _res, next) => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !bearer(req)) {
-      requireThat(!req.get('origin') || req.get('origin') === origin, 403, 'This request came from a different origin.');
-      requireThat(req.is('application/json') || req.path.endsWith('/open'), 415, 'Send this request as JSON.');
-    }
+    requireJsonWrite(req, origin);
     next();
   }, api);
   app.use(express.static(publicFiles, { index: 'index.html' }));
@@ -104,7 +108,8 @@ export async function createHub(config) {
     return { id: id(), name: clean(name, 'Full name'), email: address, role, password: hash, status: 'active', created: now() };
   }
   if (!db.list('users').length) {
-    requireThat(config.admin?.email && config.admin?.password, 500, 'Configure the first administrator before running CaSim.');
+    requireThat(config.admin?.email && configuredSecret(config.admin.password), 500,
+      'Configure the first administrator with a unique password before running CaSim.');
     db.set('users', await account({ name: config.admin.name || 'Platform administrator', address: email(config.admin.email),
       password: config.admin.password, role: 'administrator' }));
   }
@@ -147,6 +152,7 @@ export async function createHub(config) {
       releases: db.list('releases').filter(release => user.role === 'administrator' || release.active).map(release =>
         user.role === 'student' ? {
           caseId: release.caseId, title: release.title, subject: release.subject, description: release.description,
+          learningObjective: release.learningObjective,
           version: release.version, active: release.active,
         } : releaseView(release)),
       users: user.role === 'administrator' ? db.list('users').map(userView) : undefined,
@@ -452,6 +458,7 @@ export async function createHub(config) {
     return { caseId: manifest.caseId, version: manifest.version, scoring: manifest.scoring, apiBase, identity,
       launchUrl: manifest.launchUrl, interfaceVersion: '1', modes, pacing, methods,
       title: clean(manifest.title, 'Case title'), subject: clean(manifest.subject, 'Case subject'),
+      learningObjective: manifest.learningObjective == null ? undefined : clean(manifest.learningObjective, 'Learning objective', 120),
       description: clean(manifest.description, 'Case description', 500), comparison: manifest.comparison ?? null,
       rounds: Array.isArray(manifest.rounds) ? manifest.rounds.slice(0, 40).map(round => ({
         id: clean(round.id, 'Round ID', 120), title: clean(round.title, 'Round title'),
@@ -478,6 +485,7 @@ export async function createHub(config) {
         const result = await verifyCandidate(release.identity, release.apiBase);
         requireThat(result.caseId === release.caseId && result.version === release.version, 409, 'The endpoint changed its release identifier.');
         admin(req);
+        if (result.learningObjective) release.learningObjective = result.learningObjective;
         release.verified = now();
       }
       db.tx(() => {
@@ -543,6 +551,7 @@ export async function createHub(config) {
     engine.authorize(user, session, view);
     requireThat(session.status !== 'ready', 409, 'Start the session before opening the simulation.');
     const release = db.get('releases', session.releaseId);
+    pinnedService(release);
     const code = secret();
     db.set('launches', { id: digest(code), userId: user.id, loginId: login.id, sessionId: session.id,
       identity: release.identity, view, expires: clock() + 60_000 });
@@ -550,13 +559,14 @@ export async function createHub(config) {
   }
   api.post('/sessions/:sessionId/launch', (req, res) => res.json(launch(req)));
   api.post('/launches/exchange', async (req, res) => {
-    const identity = caseService(req);
+    const { identity, endpoints } = caseService(req);
     const code = clean(req.body.code, 'Launch code', 100);
     const lookup = digest(code);
     const record = db.get('launches', lookup);
     const login = record && db.get('logins', record.loginId);
     requireThat(record && record.identity === identity && record.expires > clock() && login?.expires > clock(), 401, 'This launch expired or was already used.');
     const session = sessionFor(record.sessionId);
+    pinnedService(db.get('releases', session.releaseId), endpoints);
     const user = db.get('users', record.userId);
     const respondent = engine.authorize(user, session, record.view);
     const grant = secret();
@@ -568,7 +578,7 @@ export async function createHub(config) {
     res.json({ grant, sessionId: session.id, mode: session.mode, view: record.view, respondentId: respondent?.id });
   });
   function grantFor(req) {
-    const identity = caseService(req);
+    const { identity, endpoints } = caseService(req);
     const token = req.get('x-launch-grant');
     const grant = token && db.get('grants', digest(token));
     const login = grant && db.get('logins', grant.loginId);
@@ -576,7 +586,9 @@ export async function createHub(config) {
       && login?.expires > clock(), 401, 'Return to CaSim for a new launch.');
     const user = db.get('users', grant.userId);
     requireThat(user?.status === 'active', 403, 'Your account access changed.');
-    return { user, grant, session: sessionFor(grant.sessionId) };
+    const session = sessionFor(grant.sessionId);
+    pinnedService(db.get('releases', session.releaseId), endpoints);
+    return { user, grant, session };
   }
   api.get('/case-context/:sessionId', (req, res) => {
     const { user, grant, session } = grantFor(req);
@@ -682,34 +694,24 @@ export async function createHub(config) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.HUB_PORT || 4100);
-  const origin = process.env.HUB_ORIGIN || `http://localhost:${port}`;
-  const local = new URL(origin).hostname === 'localhost' || new URL(origin).hostname === '127.0.0.1';
+  const origin = serviceOrigin(process.env.HUB_ORIGIN || `http://localhost:${port}`, 'HUB_ORIGIN');
+  const host = listenHost(origin, process.env.BIND_HOST);
+  const local = isLoopback(new URL(origin).hostname);
+  const relay = process.env.CASIM_MAIL_WEBHOOK
+    ? mailRelay(process.env.CASIM_MAIL_WEBHOOK, process.env.CASIM_MAIL_KEY, local) : null;
   const envEndpoints = JSON.parse(process.env.TRUSTED_CASES || '{}');
   const allowlist = process.env.TRUSTED_CASES_FILE;
   function trusted() {
     const fileEndpoints = allowlist ? JSON.parse(readFileSync(allowlist, 'utf8')) : {};
-    const endpoints = { ...envEndpoints, ...fileEndpoints };
-    const keys = new Set();
-    for (const service of Object.values(endpoints)) {
-      const endpoint = new URL(service.apiBase);
-      requireThat(service.key?.length >= 32 && !keys.has(service.key)
-        && !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.hash
-        && /\/releases\/\d+\.\d+\.\d+\/api\/v1$/.test(endpoint.pathname)
-        && (endpoint.protocol === 'https:' || local && endpoint.protocol === 'http:'
-          && ['localhost', '127.0.0.1'].includes(endpoint.hostname)), 500,
-      'Configure trusted HTTPS case endpoints and distinct service keys.');
-      keys.add(service.key);
-    }
-    return endpoints;
+    return { ...envEndpoints, ...fileEndpoints };
   }
-  trusted();
   const { app } = await createHub({
     origin, trusted, database: process.env.HUB_DATABASE || '.data/hub.sqlite', build: process.env.HUB_BUILD_ID,
     admin: { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD, name: process.env.ADMIN_NAME },
     mailbox: local ? process.env.CASIM_LOCAL_MAILBOX : undefined,
     demoAccounts: local && process.env.CASIM_DEMO_ACCOUNTS ? JSON.parse(process.env.CASIM_DEMO_ACCOUNTS) : undefined,
-    deliverVerification: process.env.CASIM_MAIL_WEBHOOK ? ({ email, code }) => remote(process.env.CASIM_MAIL_WEBHOOK,
-      { method: 'POST', key: process.env.CASIM_MAIL_KEY, body: { email, code, template: 'casim_verify_email' } }) : undefined,
+    deliverVerification: relay ? ({ email, code }) => remote(relay.url,
+      { method: 'POST', key: relay.key, body: { email, code, template: 'casim_verify_email' } }) : undefined,
   });
-  app.listen(port, process.env.BIND_HOST || '127.0.0.1', () => console.log(`CaSim · ${origin}`));
+  app.listen(port, host, () => console.log(`CaSim · ${origin}`));
 }

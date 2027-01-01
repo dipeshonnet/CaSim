@@ -25,13 +25,28 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
       created: now(), attempts: 0, nextAttempt: 0, done: false });
   };
   const pending = session => session.events.filter(item => !item.done);
+  const reopening = session => session.transition === 'session.reopened';
+  const missingResponses = round => Object.entries(round?.submissions ?? {})
+    .filter(([, decision]) => decision.status === 'missing').map(([respondentId]) => respondentId);
+  function roundToReopen(session) {
+    if (session.transition || pending(session).length || db.get('releases', session.releaseId)?.status === 'retired') return;
+    const latest = roundOf(session);
+    const untouched = latest?.closed === null && !latest.proposals.length &&
+      [latest.submissions, latest.ballots, latest.drafts].every(items => !Object.keys(items ?? {}).length);
+    const round = untouched ? session.rounds.at(-2) : latest;
+    if (round?.closed != null && missingResponses(round).length) return round;
+  }
+  function deadlineFor(session, stageId, opened) {
+    const seconds = session.roundSecondsByStage?.[stageId] ?? session.roundSeconds;
+    return session.pacing === 'timed' ? opened + seconds * 1000 : null;
+  }
   function openRound(session, stage) {
     if (!stage.prompt) return;
-    const seconds = session.roundSecondsByStage?.[stage.id] ?? session.roundSeconds;
+    const opened = clock();
     session.rounds.push({
       id: id(), stage: stage.id, title: stage.title, evidence: stage.evidence ?? [],
-      prompt: stage.prompt, opened: clock(), pausedMs: 0, closed: null,
-      deadline: session.pacing === 'timed' ? clock() + seconds * 1000 : null,
+      prompt: stage.prompt, opened, pausedMs: 0, closed: null,
+      deadline: deadlineFor(session, stage.id, opened),
       eligibility: Object.fromEntries(session.respondents.map(person => [person.id, [...person.members]])),
       submissions: {}, proposals: [], ballots: {}, drafts: {}, admitted: {},
     });
@@ -41,6 +56,7 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
     if (!round || round.closed !== null) return;
     round.closed = clock();
     round.deadline = null;
+    if (session.status === 'paused') round.pausedMs += round.closed - session.pausedAt;
     const missing = [];
     for (const respondentId of Object.keys(round.eligibility)) {
       if (round.submissions[respondentId]) continue;
@@ -87,6 +103,26 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
       session.stages.push(receipt.stage);
       session.transition = null;
       if (session.status === 'live') openRound(session, receipt.stage);
+    }
+    if (item.type === 'session.reopened') {
+      const { stage, promptId } = item.payload;
+      const roundIndex = session.rounds.findIndex(round => round.id === promptId);
+      const stageIndex = session.stages.findLastIndex(item => item.id === stage);
+      requireThat(receipt.stage?.id === stage && roundIndex >= 0 && stageIndex >= 0, 503, 'The case returned an unexpected reopened round.');
+      const round = session.rounds[roundIndex];
+      const reopenedAt = clock();
+      for (const respondentId of missingResponses(round)) delete round.submissions[respondentId];
+      round.pausedMs += reopenedAt - round.closed;
+      round.closed = null;
+      round.deadline = deadlineFor(session, stage, reopenedAt);
+      session.rounds.length = roundIndex + 1;
+      session.stages.length = stageIndex + 1;
+      session.status = 'live';
+      session.ended = null;
+      session.pausedAt = null;
+      delete session.pausedRemaining;
+      session.transition = null;
+      session.comparison = null;
     }
     if (item.type === 'session.started' && session.status === 'live' && !session.rounds.length) {
       openRound(session, stageOf(session));
@@ -206,12 +242,14 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
       ? session.rounds.map(item => item.submissions[session.respondents[0]?.id]?.outcome).findLast(Boolean) : undefined;
     const safeStage = stage ? { id: stage.id, title: stage.title, evidence: stage.evidence, discussion: stage.discussion,
       prompt: audience === 'projection' && !stage.prompt ? null : stage.prompt, releaseOutcomes: stage.releaseOutcomes } : null;
+    const reopenRound = staff ? roundToReopen(session) : null;
     return {
       ...summary(session), audience, serverTime: clock(), caseRevision: staff ? session.caseRevision : undefined,
       hubPath: audience === 'projection' ? undefined : `/#session/${session.id}`,
       stage: safeStage, timeline: session.stages.flatMap(item => item.evidence ?? []),
       promptId: stage?.prompt ? round?.id : null, deadline: round?.deadline, remainingMs: session.pausedRemaining,
       deliveryError: session.deliveryError, transitioning: Boolean(session.transition), comparison: session.comparison?.report,
+      reopening: reopening(session),
       teamLabel: session.mode === 'team' ? respondent?.label : undefined,
       storyRole: session.mode === 'team' ? 'Consider the bid lead, engineering manager and ethics lead perspectives.'
         : session.mode === 'individual' ? 'Advise the CEO as a Rapt manager.' : 'Review the decision as a class.',
@@ -227,7 +265,8 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
         eligible: Object.keys(round?.eligibility ?? {}).length, joined: session.joined.length,
         eligibleStudents: new Set(session.respondents.flatMap(item => item.members)).size,
         accepted: Object.values(round?.submissions ?? {}).filter(item => item.status === 'accepted').length,
-        missing: Object.values(round?.submissions ?? {}).filter(item => item.status === 'missing').length,
+        missing: missingResponses(round).length,
+        reopenRound: reopenRound ? { title: reopenRound.title, missing: missingResponses(reopenRound).length } : null,
         voting: session.respondents.filter(entry => !round?.submissions[entry.id] && Object.keys(round?.ballots[entry.id] ?? {}).length).length,
         checkpoint: stage?.prompt ? session.respondents.filter(item => round?.submissions[item.id]?.status === 'accepted').length : session.respondents.length,
         action: stage?.action, respondents: session.respondents, teams: session.teams, selectionOpen: session.selectionOpen,
@@ -260,6 +299,7 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
       const stage = stageOf(session);
       const round = roundOf(session);
       requireThat(revision === session.revision, 409, 'The session has changed. Review the latest state and try again.');
+      requireThat(!reopening(session) || action === 'retry', 409, 'Wait for the case to reopen the round.');
       if (action === 'start') {
         requireThat(session.status === 'ready' && !course.archived && course.cases.includes(session.caseId), 409, 'This session cannot be started.');
         addRespondents(session, course);
@@ -293,6 +333,11 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
         session.status = 'ended';
         session.ended = now();
         event(session, 'session.ended');
+      } else if (action === 'reopen') {
+        const target = roundToReopen(session);
+        requireThat(target, 409, 'There is no missing-response round available to reopen.');
+        session.transition = 'session.reopened';
+        event(session, 'session.reopened', { fromStage: stage.id, stage: target.stage, promptId: target.id });
       } else if (action === 'retry') {
         requireThat(pending(session).length, 409, 'No case events are pending.');
       } else if (action === 'extend') {

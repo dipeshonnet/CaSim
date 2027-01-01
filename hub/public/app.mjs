@@ -5,6 +5,7 @@ const dialog = document.querySelector('#dialog');
 const toaster = document.querySelector('#toast');
 const inviteToken = new URLSearchParams(location.search).get('invite');
 const participation = ['demonstration', 'individual', 'team'];
+const navigatorTitle = 'Case navigator';
 let home, course, session, history, importResult, reports, filters = {}, teamDraft, reportScope;
 let tab = 'overview';
 let noticeTimer;
@@ -13,7 +14,8 @@ let updating = false;
 const staff = () => home?.user.role !== 'student';
 const admin = () => home?.user.role === 'administrator';
 const courses = () => home.courses.map(item => [item.id, `${item.code} · ${item.title}`]);
-const activeCases = () => home.releases.filter(item => item.active);
+const learningObjective = item => item.learningObjective || item.subject;
+const activeCases = () => home.releases.filter(item => item.active).sort((a, b) => a.title.localeCompare(b.title));
 const caseOptions = () => activeCases().map(item => [item.caseId, item.title]);
 const route = () => (location.hash.slice(1) || 'overview').split('/');
 const go = path => { if (location.hash === '#' + path) load(); else location.hash = path; };
@@ -62,15 +64,16 @@ const memberName = id => course?.roster?.find(item => item.userId === id)?.user?
 const courseName = id => home.courses.find(item => item.id === id)?.title ?? 'Course';
 
 function shell(title, template, active) {
+  document.title = `${title} · CaSim`;
   const navigation = [
-    ['overview', 'Overview', 'grid'], ['courses', 'Courses', 'book'], ['cases', admin() ? 'Case applications' : 'Case library', 'layers'],
+    ['overview', 'Overview', 'grid'], ['courses', 'Courses', 'book'], ['cases', navigatorTitle, 'layers'],
     ['sessions', 'Sessions', 'play'], ...(staff() ? [['reports', 'Reports', 'chart']] : []),
     ...(admin() ? [['users', 'Users', 'users'], ['operations', 'Operations', 'settings']] : []),
   ];
   const user = home.user;
   root.innerHTML = `<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#overview">${logo()}</a>
-    <div class="sidebar-links">${navigation.map(([path, label, glyph]) => `<a class="nav-link ${active === path ? 'current' : ''}"
-      ${active === path ? 'aria-current="page"' : ''} href="#${path}">${icon(glyph, 18)}<span>${label}</span></a>`).join('')}</div>
+    <nav class="sidebar-links" aria-label="Workspace">${navigation.map(([path, label, glyph]) => `<a class="nav-link ${active === path ? 'current' : ''}"
+      ${active === path ? 'aria-current="page"' : ''} href="#${path}">${icon(glyph, 18)}<span>${label}</span></a>`).join('')}</nav>
     <div class="sidebar-bottom"><div class="avatar">${e(initials(user.name))}</div><div><strong>${e(user.name)}</strong><small>${e(pretty(user.role))}</small></div>
       <button class="signout" data-action="logout" type="button" aria-label="Sign out" title="Sign out">${icon('logout', 17)}</button></div>
     </aside><div class="page"><header class="topbar"><div class="crumb"><button type="button" class="icon-button menu" data-action="menu" aria-label="Toggle navigation">${icon('menu')}</button>
@@ -80,10 +83,15 @@ function shell(title, template, active) {
 const pageHeading = (title, subtitle, actions = '') => `<div class="page-heading"><div><h1>${e(title)}</h1>
   ${subtitle ? `<p>${e(subtitle)}</p>` : ''}</div><div class="toolbar">${actions}</div></div>`;
 const actionRow = (label, content) => `<div class="section-header"><h2>${e(label)}</h2>${content ?? ''}</div>`;
-const caseCard = release => `<article class="case-card"><div class="case-image ${release.caseId === 'rapt-flight-systems' ? 'rapt' : 'alternate'}">
-  <span>${e(release.subject)}</span></div><div class="case-body"><div class="section-header"><h3>${e(release.title)}</h3><small>v${e(release.version)}</small></div>
-  <p>${e(release.description)}</p><div class="case-footer">${pill(release.active ? 'Available' : release.status)}
-    ${link('Case details', `#case/${release.caseId}`, 'arrow', 'text')}</div></div></article>`;
+const windowLink = (label, href, glyph, variant, name = label) => link(label, href, glyph, variant,
+  `target="_blank" rel="noopener" data-open-window aria-label="${e(name)} (opens in a new window)" title="Opens in a new window"`);
+const caseLink = (item, variant) => windowLink('Open case', `#case/${item.caseId}`, 'arrowup', variant, `Open case: ${item.title}`);
+const simulationLink = (item, view, label, variant, glyph = 'arrowup') =>
+  windowLink(label, `/open/${item.id}/${view}`, glyph, variant, `${label}: ${item.title}`);
+const caseCard = release => `<article class="panel case-card"><div class="section-header">
+    <h3>${e(release.title)}</h3><small>v${e(release.version)}</small></div>
+  ${release.subject !== learningObjective(release) ? `<p class="case-subject">${e(release.subject)}</p>` : ''}
+  <p class="case-description">${e(release.description)}</p><div class="case-footer">${caseLink(release, 'secondary')}</div></article>`;
 function sessionsTable(list, compact = false) {
   if (!list.length) return empty('No sessions yet', staff() ? 'Choose a case in an assigned course to set up a session.' : 'Sessions your professor opens for you appear here.', 'play');
   return table(compact ? ['Session', 'Course', 'Mode', 'Status', ''] : ['Session', 'Course', 'Mode', 'Pacing', 'Status', ''], list.map(item => [
@@ -93,22 +101,15 @@ function sessionsTable(list, compact = false) {
   ]));
 }
 function overview() {
-  const featured = activeCases().find(item => item.caseId === 'rapt-flight-systems') ?? activeCases()[0];
   const stats = [
     ['Courses', home.courses.length, 'book', 'courses', 'blue'], ['Available cases', activeCases().length, 'layers', 'cases', 'warm'],
     ['Live sessions', home.sessions.filter(item => ['live','paused'].includes(item.status)).length, 'play', 'sessions', 'green'],
     ...(admin() ? [['Platform users', home.users.length, 'users', 'users', 'purple']] : []),
   ];
-  const featuredArea = featured ? `<section class="feature ${featured.caseId === 'rapt-flight-systems' ? 'rapt' : 'alternate'}">
-    <div class="feature-content"><span class="hero-label">${icon('layers', 15)} ${e(featured.subject)}</span>
-    <h2>${e(featured.title)}</h2><p>${e(featured.description)}</p>
-    ${link('Explore case', `#case/${featured.caseId}`, 'arrow', 'light')}</div></section>` :
-    `<section class="feature alternate"><div class="feature-content"><h2>Case applications</h2><p>Registered and activated cases appear in your workspace.</p>
-    ${admin() ? button('Register case application', 'register-case', { glyph: 'plus', variant: 'light' }) : ''}</div></section>`;
   return pageHeading('Overview', 'Manage courses and run classroom case simulations.',
     admin() ? button('Add user', 'add-user', { glyph: 'plus' }) + button('Add course', 'add-course', { glyph: 'plus', variant: 'primary' })
       : staff() ? link('View courses', '#courses', 'arrow', 'primary') : '') +
-    featuredArea + `<div class="stats">${stats.map(([label, value, glyph, page, color]) =>
+    `<div class="stats">${stats.map(([label, value, glyph, page, color]) =>
       `<a href="#${page}" class="stat"><span class="stat-icon ${color}">${icon(glyph, 19)}</span><span><b>${value}</b><small>${label}</small></span>${icon('chevron', 15)}</a>`).join('')}</div>
     <section class="panel pad">${actionRow('Recent sessions', link('View sessions', '#sessions', 'arrow', 'text'))}
       ${sessionsTable([...home.sessions].reverse().slice(0, 5), true)}</section>`;
@@ -124,11 +125,15 @@ function coursesPage() {
       ${link('Open course', `#course/${item.id}`, 'arrow', 'text')}</article>`).join('')}</div>` :
       `<section class="panel">${empty('No courses available', admin() ? 'Add a course to start preparing the classroom.' : 'Assigned or enrolled courses appear here.')}</section>`);
 }
-function caseLibrary() {
-  const cases = activeCases();
-  return pageHeading(admin() ? 'Case applications' : 'Case library', 'Open a case or review its classroom modes.',
+function caseNavigator() {
+  const groups = Map.groupBy(activeCases(), learningObjective);
+  const objectives = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+  return pageHeading(navigatorTitle, 'Browse cases by learning objective. Cases open in a new window.',
     admin() ? button('Register application', 'register-case', { glyph: 'plus', variant: 'primary' }) : '') +
-    (cases.length ? `<div class="card-grid">${cases.map(caseCard).join('')}</div>` : `<section class="panel">${empty('No active cases', 'An administrator activates case releases for course selection.', 'layers')}</section>`) +
+    (objectives.length ? `<div class="case-groups">${objectives.map((objective, index) => `
+      <section aria-labelledby="case-objective-${index}"><h2 id="case-objective-${index}">${e(objective)}</h2>
+        <div class="case-grid">${groups.get(objective).map(caseCard).join('')}</div></section>`).join('')}</div>` :
+      `<section class="panel">${empty('No active cases', 'An administrator activates case releases for course selection.', 'layers')}</section>`) +
     (admin() && home.releases.length ? `<section class="panel pad top-space">${actionRow('Release registry')}
       ${table(['Application', 'Version', 'Status', 'Verified', 'Actions'], home.releases.map(item => [
         `<strong>${e(item.title)}</strong><small>${e(item.identity)}</small>`, e(item.version), pill(item.status), date(item.verified),
@@ -139,11 +144,21 @@ function caseLibrary() {
 }
 function caseDetails(id) {
   const item = activeCases().find(item => item.caseId === id);
-  if (!item) return empty('Case unavailable', 'This case has no active release.');
+  const back = link('Case navigator', '#cases', null, 'secondary');
+  if (!item) return pageHeading('Case unavailable', 'This case has no active release.', back);
   const chosen = home.courses.filter(open => !open.archived && open.cases.includes(id));
-  return pageHeading(item.title, `${item.subject} · Release ${item.version}`, link('Back to library', '#cases', null, 'secondary')) +
-    `<section class="feature ${id === 'rapt-flight-systems' ? 'rapt' : 'alternate'}">
-      <div class="feature-content"><span class="hero-label">${e(item.subject)}</span><h2>${e(item.title)}</h2><p>${e(item.description)}</p></div></section>
+  const sessions = home.sessions.filter(entry => entry.caseId === id).reverse();
+  const subtitle = item.subject === learningObjective(item) ? `Release ${item.version}` : `${item.subject} · Release ${item.version}`;
+  return pageHeading(item.title, subtitle, back) +
+    `<section class="panel pad case-summary"><h2>${e(learningObjective(item))}</h2><p>${e(item.description)}</p></section>
+      <section class="panel pad top-space"><h2>Case sessions</h2>
+        ${sessions.length ? table(['Session', 'Course', 'Status', 'Actions'], sessions.map(entry => [
+          `<strong>${e(entry.title)}</strong><small>${e(pretty(entry.mode))} · v${e(entry.version)}</small>`,
+          e(courseName(entry.courseId)), pill(entry.status),
+          `<div class="toolbar">${staff() ? link('Manage session', `#session/${entry.id}`, 'chevron', 'text') : ''}
+            ${entry.status !== 'ready' ? simulationLink(entry, staff() ? 'professor' : 'participant', 'Open simulation', 'secondary') : ''}</div>`,
+        ])) : empty('No sessions available', staff() ? 'Create a session in a course that uses this case.' : 'Sessions your professor opens for you appear here.', 'play')}
+      </section>
       <div class="detail-grid top-space"><section class="panel pad"><h2>Classroom modes</h2><dl class="modes"><div><dt>Demonstration</dt><dd>Discuss the evidence as a class and enter one response.</dd></div>
       <div><dt>Individual</dt><dd>Each student records their own decision and sees their own outcome.</dd></div>
       <div><dt>Team</dt><dd>Each group agrees on one response using the selected submission method.</dd></div></dl></section>
@@ -188,7 +203,7 @@ function coursePage() {
       ${course.cases.length ? course.cases.map(id => {
         const item = activeCases().find(item => item.caseId === id);
         return `<div class="list-line"><div><strong>${e(item?.title ?? id)}</strong><small>${e(item?.subject ?? 'Release unavailable')}</small></div>
-          <div class="toolbar">${item ? link('Details', `#case/${id}`, 'chevron', 'text') : ''}${staff() ? button('Remove', `remove-case:${id}`, { variant: 'text' }) : ''}</div></div>`;
+          <div class="toolbar">${item ? caseLink(item, 'text') : ''}${staff() ? button('Remove', `remove-case:${id}`, { variant: 'text' }) : ''}</div></div>`;
       }).join('') : empty('No cases selected', staff() ? 'Choose a case from the active registry.' : 'Your professor will select a case.', 'layers')}</section>
       ${staff() ? `<section class="panel pad">${actionRow('Teaching team', admin() ? button('Assign professor', 'professor', { glyph: 'plus' }) : '')}
       ${course.professors.length ? course.professors.map(person => `<div class="list-line"><div><strong>${e(person.name)}</strong><small>${e(person.email)}</small></div>
@@ -221,19 +236,20 @@ function countdownMarkup(s) {
 }
 function sessionPage() {
   const s = session;
-  const classView = [link('Projector', `/open/${s.id}/projection`, 'monitor', 'secondary', 'target="_blank" rel="noopener"'),
-    link('Open case', `/open/${s.id}/professor`, 'arrowup', 'secondary', 'target="_blank" rel="noopener"')].join('');
+  const classView = simulationLink(s, 'projection', 'Projector', 'secondary', 'monitor') +
+    simulationLink(s, 'professor', 'Open case', 'secondary');
   if (!staff()) return pageHeading(s.title, `${s.caseTitle} · ${pretty(s.mode)} · ${pretty(s.pacing)}`,
-    link('Open simulation', `/open/${s.id}/participant`, 'arrowup', 'primary')) + `<section class="panel pad"><div class="section-header">
+    simulationLink(s, 'participant', 'Open simulation', 'primary')) + `<section class="panel pad"><div class="section-header">
       <h2>${e(s.stage?.title || 'Your session')}</h2>${pill(s.status)}${countdownMarkup(s)}</div>
       <p>${s.teamLabel ? `Your team is ${e(s.teamLabel)}. ` : ''}${e(s.stage?.title ? 'Open the simulation to view your evidence and decisions.' : 'Waiting for the professor to release the first stage.')}</p></section>`;
-  const controls = s.status === 'ready' ? button('Start session', 'class:start', { glyph: 'play', variant: 'primary' }) :
+  const controls = s.reopening ? '' : s.status === 'ready' ? button('Start session', 'class:start', { glyph: 'play', variant: 'primary' }) :
     s.status === 'live' ? button('Pause', 'class:pause') + button('End session', 'class:end') :
     s.status === 'paused' ? button('Resume', 'class:resume', { variant: 'primary' }) + button('End session', 'class:end') : '';
   const stats = [['Joined', s.joined, 'users'], ['Eligible respondents', s.eligible, 'layers'],
     ['Accepted', s.accepted, 'chart'], ['Voting', s.voting, 'clock']];
   return pageHeading(s.title, `${courseName(s.courseId)} · ${pretty(s.mode)} · ${pretty(s.pacing)}${s.method ? ` · ${pretty(s.method)}` : ''}`,
-    (s.status !== 'ready' ? classView : '') + controls) +
+    (s.status !== 'ready' ? classView : '') + controls +
+    (s.reopenRound ? button('Reopen to Live', 'class:reopen', { glyph: 'play', variant: 'primary' }) : '')) +
     (s.status === 'ready' ? `<div class="detail-grid"><section class="panel pad"><h2>Classroom setup</h2>
       <dl class="modes"><div><dt>Case release</dt><dd>${e(s.caseTitle)} · v${e(s.version)}</dd></div><div><dt>Participation</dt><dd>${e(pretty(s.mode))}</dd></div>
       <div><dt>Pacing</dt><dd>${e(pretty(s.pacing))}</dd></div></dl></section>
@@ -247,15 +263,15 @@ function sessionPage() {
       <div class="stage-meta">${countdownMarkup(s)}<span>${s.accepted} of ${s.eligible} responses · ${s.missing} missing</span></div>
       ${s.stage?.prompt ? `<p>${e(s.stage.prompt.title)}</p>` : ''}
       ${s.pacing === 'independent' ? `<p>${s.checkpoint} respondents waiting at the checkpoint.</p>` : ''}
-      ${s.transitioning ? '<p class="notice">Waiting for the case to acknowledge the next stage.</p>' : ''}
+      ${s.transitioning ? `<p class="notice">${s.reopening ? 'Waiting for the case to reopen responses.' : 'Waiting for the case to acknowledge the next stage.'}</p>` : ''}
       ${s.deliveryError ? `<p class="notice">${e(s.deliveryError)}</p>` : ''}
       <div class="toolbar">${s.action && s.status === 'live' && !s.transitioning && !s.pendingEvents ? button(s.action.label, `class:${s.action.id}`, { glyph: 'arrow', variant: 'primary' }) : ''}
-        ${s.deadline && s.status === 'live' ? button('Extend timer', 'extend') : ''}
+        ${s.deadline && s.status === 'live' && !s.reopening ? button('Extend timer', 'extend') : ''}
         ${s.pendingEvents ? button('Retry case delivery', 'class:retry') : ''}</div>
       ${s.action ? `<p class="subtle">${e(s.action.effect)}</p>` : ''}</section>
       <section class="panel pad"><h2>Facilitation</h2><p>Review the private guide, manage participants or share a comparison.</p>
       <div class="toolbar">${button('Facilitator guide', 'guide', { glyph: 'book' })}${button('Comparison', 'comparison', { glyph: 'chart' })}
-      ${s.mode !== 'demonstration' && ['live','paused'].includes(s.status) ? button('Manage participants', 'participants', { glyph: 'users' }) : ''}</div></section></div>
+      ${s.mode !== 'demonstration' && ['live','paused'].includes(s.status) && !s.reopening ? button('Manage participants', 'participants', { glyph: 'users' }) : ''}</div></section></div>
       <section class="panel pad top-space">${actionRow('Private decision history', link('Course reports', `#reports/${s.courseId}/${s.id}`, 'arrow', 'text'))}
       ${history ? reportDetails(history, true) : ''}</section>`);
 }
@@ -309,6 +325,7 @@ function reportsPage() {
         `<section class="panel top-space">${empty(selected ? 'No matching sessions' : 'Choose a course', selected ? 'Try choosing a different reporting period or case.' : 'Select a course to view its results.', 'chart')}</section>`}`;
 }
 async function loginPage() {
+  document.title = 'Sign in · CaSim';
   let info;
   if (inviteToken) {
     try { info = await api('/invitations/info?token=' + encodeURIComponent(inviteToken)); }
@@ -322,8 +339,8 @@ async function loginPage() {
     ${info ? button('Create a student account', 'invite-register', { variant: 'text' }) : ''}
     ${demo && !info ? `<div class="local-signin"><p>Fictional classroom accounts</p><div class="toolbar">
       ${button('Administrator', 'demo:administrator')}${button('Professor', 'demo:professor')}${button('Student', 'demo:student')}</div></div>` : ''}</div>
-    <small>Case simulation hub</small></section><aside class="auth-art"><div><span class="hero-label">Business ethics</span>
-      <h2>Rapt Flight<br>Systems</h2><p>First simulation in the CaSim case library</p></div></aside></main>`;
+    <small>Case simulation hub</small></section><aside class="auth-art"><div>
+      <h2>Classroom case simulations</h2><p>Browse by learning objective and run exercises for a class, individuals or teams.</p></div></aside></main>`;
   root.querySelector('#login').onsubmit = async event => {
     event.preventDefault();
     try { await api('/auth/login', data(event.currentTarget)); await load(); }
@@ -383,7 +400,7 @@ async function load(options = {}) {
       reports = filters.courseId ? await api(`/courses/${filters.courseId}/reports?${params(filters)}`) : null;
       title = 'Reports'; html = reportsPage();
     } else if (page === 'cases') {
-      title = admin() ? 'Case applications' : 'Case library'; html = caseLibrary();
+      title = navigatorTitle; html = caseNavigator();
     } else if (page === 'case') {
       title = activeCases().find(item => item.caseId === id)?.title ?? 'Case details'; active = 'cases'; html = caseDetails(id);
     } else if (page === 'courses') {
@@ -471,7 +488,8 @@ function sessionForm() {
   const available = caseOptions().filter(([id]) => course.cases.includes(id));
   if (!available.length) return toast('Select an active case in this course first.', true);
   const form = modal('Create session',
-    select('Case','caseId',available) + field('Session title','title',{ optional: true }) + select('Participation','mode',participation) +
+    select('Case','caseId',available,'',available.length > 1 ? 'Choose a case' : '') +
+    field('Session title','title',{ optional: true }) + select('Participation','mode',participation) +
     select('Pacing','pacing',['manual','automatic','timed','independent']) +
     `<div id="team-method" hidden>${select('Team submission','method', [['representative','Representative'],['majority','Majority vote'],
       ['unanimous','Unanimous agreement'],['any_member','Any member']])}</div>
@@ -634,7 +652,7 @@ function participantDialog() {
 const actions = {
   menu: () => document.querySelector('#sidebar').classList.toggle('expanded'),
   logout: async () => { await api('/auth/logout',{}); home = null; await loginPage(); },
-  demo: async role => { await api('/auth/demo',{ role }); go('overview'); },
+  demo: async role => { await api('/auth/demo',{ role }); await load(); },
   'accept-invite': async () => { const result = await api('/invitations/accept',{ token:inviteToken }); location.href = '/#course/' + result.courseId; },
   'invite-register': () => registrationForm(),
   'add-user': () => accountForm(),
@@ -648,9 +666,13 @@ const actions = {
   'remove-professor': id => confirm('Remove teaching assignment?', 'This professor will lose access to the course and its sessions.', async () => {
     await api(`/courses/${course.id}/professors/${id}`,{},'DELETE'); await refresh('Teaching assignment removed.');
   }),
-  'select-case': () => modal('Select case', select('Case application','caseId',caseOptions()), async values => {
-    await api(`/courses/${course.id}/cases/${values.caseId}`,{},'PUT'); await refresh('Case added to the course.');
-  }, { label:'Select case' }),
+  'select-case': () => {
+    const available = caseOptions().filter(([id]) => !course.cases.includes(id));
+    if (!available.length) return toast('No additional active cases are available.', true);
+    modal('Select case', select('Case application','caseId',available,'',available.length > 1 ? 'Choose a case' : ''), async values => {
+      await api(`/courses/${course.id}/cases/${values.caseId}`,{},'PUT'); await refresh('Case added to the course.');
+    }, { label:'Select case' });
+  },
   'pick-case': id => modal('Select for a course', select('Course','courseId',courses()), async values => {
     await api(`/courses/${values.courseId}/cases/${id}`,{},'PUT'); toast('Case added to the course.'); go('course/' + values.courseId);
   }, { label:'Add to course' }),
@@ -706,6 +728,11 @@ const actions = {
   },
   'new-session': sessionForm,
   class: async action => {
+    if (action === 'reopen') {
+      const { title, missing } = session.reopenRound;
+      const message = `Return to ${title} so ${missing} ${missing === 1 ? 'respondent can submit a missing response' : 'respondents can submit missing responses'}. Accepted responses stay recorded.`;
+      return confirm('Reopen to Live?', message, () => classAction('reopen'), 'Reopen to Live');
+    }
     const missing = Math.max(0, session.eligible - session.accepted - session.missing);
     if (action === 'end' || action === session.action?.id && missing) {
       confirm(action === 'end' ? 'End session?' : session.action.label + '?',
@@ -735,6 +762,16 @@ const actions = {
   },
 };
 document.addEventListener('click', async event => {
+  const launch = event.target.closest('[data-open-window]');
+  if (launch && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    const opened = window.open('', '_blank', 'popup,width=1200,height=850');
+    if (opened) {
+      event.preventDefault();
+      opened.opener = null;
+      opened.location.replace(launch.href);
+    }
+    return;
+  }
   const target = event.target.closest('[data-action]');
   if (!target || target.dataset.action === 'copy') return;
   const [name,...args] = target.dataset.action.split(':');

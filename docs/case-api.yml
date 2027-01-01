@@ -138,6 +138,10 @@ components:
         caseId: { type: string, example: rapt-flight-systems }
         title: { type: string }
         subject: { type: string }
+      learningObjective:
+        type: string
+        maxLength: 120
+        description: Primary learning objective used to group the case in the navigator. The hub uses subject for releases without this field.
         description: { type: string }
         version: { type: string, example: '1.0.0' }
         interfaceVersion: { const: '1' }
@@ -235,11 +239,12 @@ components:
         id: { type: string }
         sessionId: { type: string }
         sequence: { type: integer, minimum: 1 }
-        type: { enum: [session.started, session.paused, session.resumed, session.ended, prompt.closed, decision.accepted, stage.released] }
+        type: { enum: [session.started, session.paused, session.resumed, session.ended, session.reopened, prompt.closed, decision.accepted, stage.released] }
         payload:
           type: object
           properties:
             stage: { type: string }
+            fromStage: { type: string, description: Current case stage before a session.reopened event }
             promptId: { type: string }
             decisionId: { type: string }
             respondentId: { type: string }

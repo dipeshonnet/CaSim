@@ -52,7 +52,7 @@ function render() {
     <div class="flags"><span>${e(pretty(state.status))}</span><span id="countdown"></span></div></section>
     ${state.deliveryError ? `<p class="notice" role="status">${e(state.deliveryError)}</p>` : ''}
     ${state.status === 'paused' ? '<p class="notice">The professor has paused this session. Your recorded work is saved.</p>' : ''}
-    ${state.transitioning ? '<p class="notice">The next stage is being prepared.</p>' : ''}
+    ${state.transitioning ? `<p class="notice">${state.reopening ? 'The professor is reopening responses.' : 'The next stage is being prepared.'}</p>` : ''}
     ${state.teamLabel ? `<p class="context"><b>${e(state.teamLabel)}</b> · ${e(pretty(state.method))}</p>` : ''}
     ${timeline?.length ? `<div class="workspace"><section><h2>Evidence timeline</h2>
       <div class="stack">${[...timeline].reverse().map(item => `<article class="card"><p class="eyebrow">${e(item.kind)} · ${e(item.source)}</p>
@@ -104,14 +104,16 @@ function attach() {
     event.preventDefault();
     draft = Object.fromEntries(new FormData(form));
     if (state.canPropose) return send({ type: 'proposal', response: draft, ...editing });
-    const choice = state.stage.prompt.choices.find(item => item.id === draft.choice);
+    const { promptId } = state;
+    const response = draft;
+    const choice = state.stage.prompt.choices.find(item => item.id === response.choice);
     const dialog = document.createElement('dialog');
     dialog.innerHTML = `<form method="dialog"><h2>Confirm your response</h2><h3>${e(choice?.label)}</h3>
-      ${state.stage.prompt.fields.map(field => `<p><b>${e(field.label)}</b><br>${e(draft[field.id])}</p>`).join('')}
+      ${state.stage.prompt.fields.map(field => `<p><b>${e(field.label)}</b><br>${e(response[field.id])}</p>`).join('')}
       <div class="actions"><button value="cancel" class="quiet" autofocus>Keep editing</button><button value="submit">Confirm decision</button></div></form>`;
     document.body.append(dialog);
     dialog.addEventListener('close', () => {
-      if (dialog.returnValue === 'submit') send({ type: 'submit', response: draft, confirm: true });
+      if (dialog.returnValue === 'submit') send({ type: 'submit', promptId, response, confirm: true });
       dialog.remove();
     });
     dialog.showModal();
@@ -140,7 +142,7 @@ async function send(command) {
   sending = true;
   status.textContent = 'Saving…';
   try {
-    const result = await call({ ...command, promptId: state.promptId, requestId: crypto.randomUUID() });
+    const result = await call({ promptId: state.promptId, ...command, requestId: crypto.randomUUID() });
     status.textContent = result.accepted ? 'Decision recorded.' : 'Team input saved.';
     if (command.type !== 'vote') { draft = {}; editing = null; }
     await refresh(true);
@@ -153,7 +155,8 @@ async function refresh(force = false) {
     const changed = next.revision !== state?.revision || next.audience !== state?.audience;
     if (next.promptId !== state?.promptId) { draft = {}; editing = null; }
     if (changed && !force && main.contains(document.activeElement)
-      && document.activeElement.matches('textarea, input') && next.promptId === state?.promptId && next.status === state?.status) return;
+      && document.activeElement.matches('textarea, input') && next.promptId === state?.promptId && next.status === state?.status
+      && next.canSubmit === state?.canSubmit && next.canPropose === state?.canPropose) return;
     state = next;
     loaded = Date.now();
     if (changed || force) render();

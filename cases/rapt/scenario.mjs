@@ -28,6 +28,7 @@ export const rapt = {
   id: 'rapt-flight-systems',
   title: 'Rapt Flight Systems',
   subject: 'Business ethics',
+  learningObjective: 'Ethical decision-making',
   description: 'A competitive aerospace bid puts confidential information, commercial pressure and employee trust in tension.',
   theme: 'rapt',
   scoring: false,

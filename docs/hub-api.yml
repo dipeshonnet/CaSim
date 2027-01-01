@@ -608,6 +608,7 @@ paths:
       - { in: path, name: sessionId, required: true, schema: { type: string } }
     post:
       operationId: applySessionAction
+      description: The reopen action returns a closed round with missing responses to Live after case acknowledgement. A later round must be open and have no saved work for the earlier round to reopen.
       requestBody:
         required: true
         content:

@@ -7,6 +7,7 @@ export const signal = {
   id: 'signal-station',
   title: 'Signal Station',
   subject: 'Operations planning',
+  learningObjective: 'Resource allocation under uncertainty',
   description: 'Allocate a small fleet during a weather disruption in this fictional dispatch exercise.',
   theme: 'signal',
   scoring: true,

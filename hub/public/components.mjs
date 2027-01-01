@@ -39,7 +39,8 @@ export const field = (label, name, options = {}) =>
   ${options.optional ? '' : 'required'} ${options.auto ? `autocomplete="${options.auto}"` : ''}
   ${options.min ? `min="${options.min}"` : ''} ${options.max ? `max="${options.max}"` : ''}
   ${options.minlength ? `minlength="${options.minlength}"` : ''} ${options.hint ? `placeholder="${e(options.hint)}"` : ''}></label>`;
-export const select = (label, name, choices, selected = '') => `<label class="field">${e(label)}<select name="${e(name)}">${choices.map(choice => {
+export const select = (label, name, choices, selected = '', placeholder = '') => `<label class="field">${e(label)}<select name="${e(name)}"${placeholder ? ' required' : ''}>
+  ${placeholder ? `<option value="" disabled${selected ? '' : ' selected'}>${e(placeholder)}</option>` : ''}${choices.map(choice => {
   const [value, text] = Array.isArray(choice) ? choice : [choice, pretty(choice)];
   return `<option value="${e(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${e(text)}</option>`;
 }).join('')}</select></label>`;

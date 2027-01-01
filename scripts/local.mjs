@@ -6,6 +6,7 @@ import { secret } from '../lib/http.mjs';
 
 const demo = process.argv.includes('--demo');
 const signal = process.argv.includes('--signal');
+const open = process.platform === 'win32' && process.argv.includes('--open');
 const base = process.env.CASIM_RUN_DIR || (demo ? '.data/demo' : '.data/local');
 const hubPort = Number(process.env.HUB_PORT || 4100);
 const raptPort = Number(process.env.RAPT_PORT || 4101);
@@ -15,6 +16,26 @@ const raptOrigin = `http://localhost:${raptPort}`;
 const signalOrigin = `http://localhost:${signalPort}`;
 const raptIdentity = 'rapt-flight-systems@1.0.0';
 const signalIdentity = 'signal-station@1.0.0';
+
+async function openNavigator() {
+  const url = origin + '/#cases';
+  try {
+    const [code] = await once(spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], {
+      stdio: 'ignore', windowsHide: true,
+    }), 'exit');
+    if (code === 0) return;
+  } catch { /* Give the user the address if Windows cannot open it. */ }
+  console.log(`Open ${url} in your browser.`);
+}
+if (open) {
+  const health = await fetch(origin + '/api/v1/health', { signal: AbortSignal.timeout(1000), redirect: 'error' })
+    .then(response => response.ok ? response.json() : null).catch(() => null);
+  if (health?.ready === true && health.interfaceVersion === '1' && health.demo === demo) {
+    await openNavigator();
+    process.exit(0);
+  }
+}
+
 mkdirSync(base, { recursive: true });
 const localConfig = `${base}/local-config.json`;
 if (!existsSync(localConfig)) {
@@ -126,6 +147,7 @@ try {
     writeFileSync(`${base}/fixture-ready`, 'Fictional pilot data installed.\n');
   }
   console.log(demo ? `Open ${origin} and choose a fictional account.` : `Open ${origin}. Administrator: ${adminEmail}. Local settings: ${localConfig}`);
+  if (open) await openNavigator();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
