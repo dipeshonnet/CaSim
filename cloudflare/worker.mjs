@@ -106,7 +106,8 @@ export class HubObject extends ApplicationObject {
     let next = Date.now() + minute;
     for (const session of db.list('sessions')) {
       const event = engine.pending(session)[0];
-      const deadline = session.status === 'live' ? session.rounds.at(-1)?.deadline : null;
+      const deadline = session.status === 'live' && session.stages.at(-1)?.action?.timed
+        ? session.rounds.at(-1)?.deadline : null;
       if (event) next = Math.min(next, event.nextAttempt);
       if (deadline != null && !event && !session.transition) next = Math.min(next, deadline);
     }
