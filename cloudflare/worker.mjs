@@ -37,22 +37,36 @@ function verificationSender(env) {
       method: 'POST', key: relay.key, body: { email, code, template: 'casim_verify_email' },
     });
   }
-  if (!env.CASIM_EMAIL || !env.CASIM_MAIL_FROM) return;
+  if (!env.CASIM_MAIL_FROM || !(env.CASIM_RESEND_API_KEY || env.CASIM_EMAIL)) return;
   return async ({ email, code }) => {
+    const message = {
+      to: email,
+      subject: 'Your CaSim verification code',
+      text: [
+        'Enter this code on the CaSim invitation page to verify your email address:',
+        code,
+        'This code expires after 20 minutes. If you did not request it, you can ignore this email.',
+      ].join('\n\n'),
+    };
     try {
-      const { messageId } = await env.CASIM_EMAIL.send({
-        from: { email: env.CASIM_MAIL_FROM, name: 'CaSim' },
-        to: email,
-        subject: 'Your CaSim verification code',
-        text: [
-          'Enter this code on the CaSim invitation page to verify your email address:',
-          code,
-          'This code expires after 20 minutes. If you did not request it, you can ignore this email.',
-        ].join('\n\n'),
-      });
+      let messageId;
+      if (env.CASIM_RESEND_API_KEY) {
+        const result = await remote('https://api.resend.com/emails', {
+          method: 'POST',
+          key: env.CASIM_RESEND_API_KEY,
+          body: { ...message, from: `CaSim <${env.CASIM_MAIL_FROM}>` },
+        });
+        messageId = result.id;
+      } else {
+        const result = await env.CASIM_EMAIL.send({
+          ...message, from: { email: env.CASIM_MAIL_FROM, name: 'CaSim' },
+        });
+        messageId = result.messageId;
+      }
+      requireThat(messageId, 503, 'The mail provider did not confirm receipt.');
       console.info('CaSim verification email accepted', messageId);
     } catch (error) {
-      console.error('CaSim verification email failed', error.code ?? error.name);
+      console.error('CaSim verification email failed', error.code ?? error.status ?? error.name);
       requireThat(false, 503, 'Email delivery is temporarily unavailable. Ask your instructor for help or try again later.');
     }
   };

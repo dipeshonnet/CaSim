@@ -20,7 +20,9 @@ Configure an email relay accepting JSON fields `email`, `code` and `template`, w
 
 Install dependencies with `npm ci`, then authenticate with `npx wrangler@4.177.0 login`. Before the first deployment, supply `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RAPT_CASE_KEY` and `SIGNAL_CASE_KEY` in an ignored secrets file. Generate independent case keys of at least 32 characters, then deploy from the account that owns the hostname.
 
-Onboard `mail.casim.everydayai.work` in Cloudflare Email Sending and verify its sender DNS records. The Worker sends verification codes through the `CASIM_EMAIL` binding from `CASIM_MAIL_FROM`. Cloudflare's Workers Free plan restricts delivery to verified destinations. Student invitations to arbitrary addresses require Workers Paid. To use an HTTPS relay instead, set `CASIM_MAIL_WEBHOOK` and `CASIM_MAIL_KEY`; the configured relay takes precedence.
+For student addresses on Cloudflare Free, verify `mail.casim.everydayai.work` in Resend and store a domain-scoped sending key as the Worker secret `CASIM_RESEND_API_KEY`. The Worker uses `CASIM_MAIL_FROM` as the sender. Resend Free allows 100 sends per day and 3,000 per month.
+
+When the Resend key is absent, the Worker uses the `CASIM_EMAIL` binding. That option requires a sending domain in Cloudflare Email Sending. Cloudflare limits it to verified destinations on Workers Free. A configured HTTPS relay using `CASIM_MAIL_WEBHOOK` and `CASIM_MAIL_KEY` takes precedence over both providers.
 
 ```sh
 npx wrangler@4.177.0 deploy --secrets-file .dev.vars
