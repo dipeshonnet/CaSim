@@ -134,6 +134,7 @@ export class HubObject extends ApplicationObject {
         clientIp: req => req.get('cf-connecting-ip') || req.ip,
         invitationQr: async link => 'data:image/svg+xml;base64,' +
           Buffer.from(await QRCode.toString(link, { type: 'svg', width: 220 })).toString('base64'),
+        supportEmail: env.CASIM_SUPPORT_EMAIL,
         admin: { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD, name: env.ADMIN_NAME },
         deliverVerification: verificationSender(env),
       }));

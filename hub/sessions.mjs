@@ -1,3 +1,4 @@
+import { briefings } from './public/briefings.mjs';
 import { clean, digest, id, methods, modes, now, pacing, requireThat } from '../lib/http.mjs';
 
 export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }) {
@@ -245,14 +246,12 @@ export function sessions({ db, callCase, courseAccess, audit, clock = Date.now }
     const reopenRound = staff ? roundToReopen(session) : null;
     return {
       ...summary(session), audience, serverTime: clock(), caseRevision: staff ? session.caseRevision : undefined,
-      hubPath: audience === 'projection' ? undefined : `/#session/${session.id}`,
       stage: safeStage, timeline: session.stages.flatMap(item => item.evidence ?? []),
       promptId: stage?.prompt ? round?.id : null, deadline: round?.deadline, remainingMs: session.pausedRemaining,
       deliveryError: session.deliveryError, transitioning: Boolean(session.transition), comparison: session.comparison?.report,
       reopening: reopening(session),
       teamLabel: session.mode === 'team' ? respondent?.label : undefined,
-      storyRole: session.mode === 'team' ? 'Consider the bid lead, engineering manager and ethics lead perspectives.'
-        : session.mode === 'individual' ? 'Advise the CEO as a Rapt manager.' : 'Review the decision as a class.',
+      storyRole: briefings.get(session.caseId)?.[session.mode === 'team' ? 'team' : 'task'] ?? session.caseTitle,
       ownHistory, projectionOutcome, proposals, ownVote: teamBallots[user.id],
       sharedDraft: respondent && round?.closed === null && !own ? round.drafts?.[respondent.id] : undefined,
       voteRestarted: respondent ? round?.voteRestarted : undefined,

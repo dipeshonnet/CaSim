@@ -150,6 +150,7 @@ export async function createHub(config) {
       && (user.role !== 'student' || session.mode !== 'demonstration' && session.status !== 'ready'
         && session.respondents.some(entry => entry.members.includes(user.id)))).map(summary);
     res.json({ user: userView(user), build,
+      supportEmail: user.role === 'administrator' ? (config.supportEmail?.trim() || 'dipeshonnet@gmail.com') : undefined,
       courses: courses.map(course => courseCard(course, user.role !== 'student')),
       sessions: current,
       releases: db.list('releases').filter(release => user.role === 'administrator' || release.active).map(release =>
@@ -547,7 +548,7 @@ export async function createHub(config) {
     const { user } = signedIn(req);
     res.json(await engine.work(user, clean(req.body.sessionId, 'Session ID'), 'participant', { ...req.body, proposalId: req.params.proposalId, type: 'vote' }));
   });
-  function launch(req) {
+  async function launch(req) {
     const { user, login } = signedIn(req);
     const session = sessionFor(req.params.sessionId);
     const view = req.body.view || hubView(user, session);
@@ -555,12 +556,15 @@ export async function createHub(config) {
     requireThat(session.status !== 'ready', 409, 'Start the session before opening the simulation.');
     const release = db.get('releases', session.releaseId);
     pinnedService(release);
+    const ready = await requestService(release.launchUrl).catch(() => null);
+    requireThat(ready?.ready === true && ready.identity === release.identity && ready.version === release.version,
+      503, 'This case is temporarily unavailable. Try again in a moment.');
     const code = secret();
     db.set('launches', { id: digest(code), userId: user.id, loginId: login.id, sessionId: session.id,
       identity: release.identity, view, expires: clock() + 60_000 });
     return { url: release.launchUrl, code };
   }
-  api.post('/sessions/:sessionId/launch', (req, res) => res.json(launch(req)));
+  api.post('/sessions/:sessionId/launch', async (req, res) => res.json(await launch(req)));
   api.post('/launches/exchange', async (req, res) => {
     const { identity, endpoints } = caseService(req);
     const code = clean(req.body.code, 'Launch code', 100);
@@ -673,13 +677,21 @@ export async function createHub(config) {
     })), audit: db.list('audit').slice(-30).reverse() });
   });
   app.get('/open/:sessionId/:view', (req, res) => {
-    requireThat(['professor', 'projection', 'participant'].includes(req.params.view), 404, 'Unknown view.');
-    const session = sessionFor(req.params.sessionId);
-    engine.authorize(signedIn(req).user, session, req.params.view);
+    let title;
+    try {
+      requireThat(['professor', 'projection', 'participant'].includes(req.params.view), 404, 'Unknown view.');
+      const session = sessionFor(req.params.sessionId);
+      engine.authorize(signedIn(req).user, session, req.params.view);
+      title = session.caseTitle;
+    } catch (error) {
+      if (![401, 403, 404, 409, 503].includes(error.status)) throw error;
+      res.status(error.status);
+    }
     res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <title>Open simulation · CaSim</title><link rel="stylesheet" href="/styles.css"><main class="launch-page">
-      <h1>${escape(session.caseTitle)}</h1><p>Connecting to the simulation…</p><p id="message" role="status"></p>
-      <a href="/#session/${escape(session.id)}">Return to the session</a></main><script type="module" src="/launch.mjs"></script></html>`);
+      <h1>${escape(title || "Opening case")}</h1><p id="message" role="status">Connecting to the simulation.</p>
+      <button class="button primary" id="retry" hidden>Try again</button>
+      <button class="button secondary" id="close-case">Close case</button></main><script type="module" src="/launch.mjs"></script></html>`);
   });
   finish(app);
   let ticking = false;
@@ -711,6 +723,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const { app } = await createHub({
     origin, trusted, database: process.env.HUB_DATABASE || '.data/hub.sqlite', build: process.env.HUB_BUILD_ID,
+    supportEmail: process.env.CASIM_SUPPORT_EMAIL,
     admin: { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD, name: process.env.ADMIN_NAME },
     mailbox: local ? process.env.CASIM_LOCAL_MAILBOX : undefined,
     demoAccounts: local && process.env.CASIM_DEMO_ACCOUNTS ? JSON.parse(process.env.CASIM_DEMO_ACCOUNTS) : undefined,

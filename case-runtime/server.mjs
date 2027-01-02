@@ -142,7 +142,18 @@ export function createCase(spec, config) {
     ...options, key, headers: { 'X-Case-Identity': identity, ...options.headers },
   }, config.fetchService);
   app.post(launchPath, async (req, res) => {
-    const context = await hub('/launches/exchange', { method: 'POST', body: { code: req.body.code } });
+    let context;
+    try {
+      context = await hub('/launches/exchange', { method: 'POST', body: { code: req.body.code } });
+    } catch (error) {
+      if (!req.get('accept')?.includes('text/html')) throw error;
+      return res.status(error.status || 503).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1"><title>Case unavailable</title>
+        <link rel="stylesheet" href="/case-assets/case.css"><main class="shell"><h1>Case unavailable</h1>
+        <p>Close this window and open the simulation again to get a fresh connection.</p>
+        <button id="close-case">Close case</button><p id="status" role="status"></p></main>
+        <script type="module" src="/case-assets/case.mjs"></script></html>`);
+    }
     const local = secret();
     const browserId = secret();
     const path = `${launchPath}/${context.sessionId}/${browserId}`;
@@ -154,7 +165,7 @@ export function createCase(spec, config) {
     res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(spec.title)} · CaSim</title>
       <link rel="stylesheet" href="/case-assets/case.css"><script type="module" src="/case-assets/case.mjs"></script></head>
-      <body class="${escape(spec.theme)}"><div class="shell"><header><a id="return" href="${escape(hubOrigin)}">← CaSim</a><span>${escape(spec.subject)}</span></header>
+      <body class="${escape(spec.theme)}"><div class="shell"><header><button id="close-case">Close case</button><span>${escape(spec.subject)}</span></header>
       <main id="case"><h1>${escape(spec.title)}</h1><p>Opening your session…</p></main><p id="status" role="status"></p></div></body></html>`);
   });
   async function mediate(req, res) {

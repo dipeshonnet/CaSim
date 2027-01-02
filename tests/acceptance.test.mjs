@@ -144,6 +144,7 @@ before(async () => {
   incompatible.server = await startServer(bad,incompatible.port);
   config = {
     origin,clock,tickMs:2_147_000_000,build:'acceptance-hub-build',
+    supportEmail:'support@fixture.example',
     database:join(temp,'hub.sqlite'),admin:{ email:'admin@fixture.example',name:'Test Administrator',password },
     deliverVerification: message => { mail.push(message); },
     trusted:Object.fromEntries([primary,upgraded,second,incompatible].map(service =>
@@ -165,6 +166,7 @@ after(async () => {
 
 test('P1 — independent registry verifies Rapt, rejects duplicates and incompatible contracts', async () => {
   assert.deepEqual((await get(admin,'/home')).courses,[]);
+  assert.equal((await get(admin,'/home')).supportEmail,config.supportEmail);
   assert.equal((await get(admin,'/health')).build,'acceptance-hub-build');
   release = await register(primary);
   assert.equal(release.status,'testing');
@@ -194,6 +196,8 @@ test('P2 — two courses, separate professors, shared student and audited access
   await put(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   await drop(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   assert.equal((await get(students[0].auth,'/home')).courses.length,1);
+  assert.equal((await get(students[0].auth,'/home')).supportEmail,undefined);
+  assert.equal((await get(professor.auth,'/home')).supportEmail,undefined);
   assert.equal((await get(students[0].auth,'/home')).releases[0].learningObjective,rapt.learningObjective);
   await put(other.auth,`/courses/${otherCourse.id}/students/${students[0].id}`);
   assert.equal((await get(students[0].auth,'/home')).courses.length,2);
@@ -655,6 +659,8 @@ test('P8 — Signal Station in every mode, zero versus missing, Rapt upgrade/out
     const actor = mode === 'demonstration' ? professor : students[0];
     const spoke = await launch(run,actor.auth,mode === 'demonstration' ? 'professor' : 'participant',second);
     assert.equal(spoke.state.stage.title,'Storm response desk');
+    assert.match(spoke.state.storyRole, /dispatch/);
+    assert.doesNotMatch(spoke.state.storyRole, /Rapt|bid lead/);
     assert.equal((await context(run)).action.id,'publish_dispatch_log');
     await submit(run,'hold_fleet',actor.auth);
     if (mode !== 'demonstration') await submit(run,'manual_window',students[1].auth);
@@ -676,6 +682,7 @@ test('P8 — Signal Station in every mode, zero versus missing, Rapt upgrade/out
   assert.equal((await context(old)).version,'1.0.0');
   await post(admin,`/case-releases/${release.id}/retire`,{},409);
   await stopServer(primary.server);
+  await post(professor.auth, '/sessions/' + old.id + '/launch', { view:'professor' }, 503);
   time += 30_000;
   await waitEvents();
   const waiting = await context(old);
